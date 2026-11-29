@@ -3,9 +3,9 @@
   "emotion_per_class.png": {
    "file": "figures/emotion_per_class.png",
    "group": "emotion",
-   "caption": "Per-class recall of the shipped AffectNet-trained emotion model on the FER-2013 test split (cross-dataset); the dashed line is the overall 7-class accuracy. Measured on CPU (12th Gen Intel(R) Core(TM) i5-1245U).",
+   "caption": "Per-class recall of the shipped AffectNet-trained emotion model on the FER-2013 test split (cross-dataset); the dashed line is the overall 7-class accuracy. Measured on GPU (cuda).",
    "source": "eval/results/emotion.json",
-   "dataset": "FER-2013 public test split - test (PublicTest + PrivateTest, all 7,178 images) | measured on CPU (12th Gen Intel(R) Core(TM) i5-1245U)",
+   "dataset": "FER-2013 public test split - test (PublicTest + PrivateTest, all 7,178 images) | measured on GPU (cuda)",
    "numbers": [
     "overall accuracy 0.5599",
     "macro recall 0.5232",
@@ -17,14 +17,14 @@
     "sad: 0.4074 (n=1247)",
     "surprised: 0.4392 (n=831)"
    ],
-   "generated": "2026-11-15 04:30"
+   "generated": "2026-11-16 23:32"
   },
   "emotion_confusion.png": {
    "file": "figures/emotion_confusion.png",
    "group": "emotion",
    "caption": "Row-normalised confusion matrix (percent of the true class, with counts) on FER-2013 test.",
    "source": "eval/results/emotion.json",
-   "dataset": "FER-2013 public test split - test (PublicTest + PrivateTest, all 7,178 images) | measured on CPU (12th Gen Intel(R) Core(TM) i5-1245U)",
+   "dataset": "FER-2013 public test split - test (PublicTest + PrivateTest, all 7,178 images) | measured on GPU (cuda)",
    "numbers": [
     "angry: angry 490, disgusted 72, fearful 164, happy 39, neutral 92, sad 63, surprised 38",
     "disgusted: angry 28, disgusted 56, fearful 14, happy 2, neutral 2, sad 8, surprised 1",
@@ -34,7 +34,368 @@
     "sad: angry 180, disgusted 20, fearful 128, happy 70, neutral 314, sad 508, surprised 27",
     "surprised: angry 13, disgusted 1, fearful 396, happy 34, neutral 15, sad 7, surprised 365"
    ],
-   "generated": "2026-11-15 04:30"
+   "generated": "2026-11-16 23:32"
+  },
+  "summary_criteria.png": {
+   "file": "figures/summary_criteria.png",
+   "group": "summary",
+   "caption": "Every success criterion with its target and the measured value from eval/results. 'reported' means no numeric target; 'not measured' means no result file exists yet.",
+   "source": "eval/criteria.json + eval/results/*.json",
+   "dataset": "per row: see the matching result file",
+   "numbers": [
+    "Person detection: mAP@0.5 = 87.3% (target > 85.0%; PASS)",
+    "Multi-object tracking: IDF1 = 79.3% (target -; reported)",
+    "Person re-identification: Rank-1 = 70.1% (target > 70.0%; PASS)",
+    "Re-ID in the store domain: ROC AUC = 96.7% (target -; reported)",
+    "Cross-camera Re-ID: TAR at T_match_cross = 13.6% (target -; reported)",
+    "Re-ID on unseen video: Share of people linked across both cameras = 150.0% (target -; reported)",
+    "Store scene (multi-camera): Cross-camera Re-ID Rank-1 = 99.3% (target -; reported)",
+    "Person search latency: p95 latency = 4.06 ms (target < 100 ms; PASS)",
+    "Fire and smoke: Precision = 92.0% (target > 90.0%; PASS)",
+    "Crowd density: Level accuracy = 14.4% (target > 85.0%; FAIL)",
+    "Checkout queue length: Queue-length MAE = not measured (target <= 1 people; not measured)",
+    "Facial emotion: Accuracy = 56.0% (target > 70.0%; FAIL)",
+    "Age band and gender: Gender accuracy = 94.4% (target -; reported)",
+    "Video synopsis: Compression = 4.38 x (target >= 10 x; FAIL)",
+    "Audit-log tamper detection: Detection rate = 100.0% (target >= 100.0%; PASS)",
+    "Real-time throughput: Min per-camera FPS = 20.6 fps (target >= 20 fps; PASS)",
+    "Adversarial robustness: Detection retention (PGD) = 4.7% (target -; reported)"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "detection_ap_recall.png": {
+   "file": "figures/detection_ap_recall.png",
+   "group": "detection",
+   "caption": "Person AP@0.5 and recall at the 0.5 confidence operating point per detector/input size; first row is the primary configuration. Measured on GPU (NVIDIA GeForce RTX 3060 Ti).",
+   "source": "eval/results/detection.json",
+   "dataset": "CAVIAR shopping centre (both views, 26 sequences) - every 150th frame (offset 75); GT h<24px = ignore | measured on GPU (NVIDIA GeForce RTX 3060 Ti)",
+   "numbers": [
+    "yolo11m @960: AP@0.5 0.8734, Recall @conf 0.5 0.7468",
+    "yolo11s @640: AP@0.5 0.8462, Recall @conf 0.5 0.7365",
+    "yolo11s @960: AP@0.5 0.8503, Recall @conf 0.5 0.7237",
+    "yolov8n @640: AP@0.5 0.8289, Recall @conf 0.5 0.6039"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "tracking_hota_mota_idf1.png": {
+   "file": "figures/tracking_hota_mota_idf1.png",
+   "group": "tracking",
+   "caption": "HOTA, MOTA and IDF1 of the shipped tracker per detector preset (ID switches listed in the numbers). Measured on GPU (NVIDIA GeForce RTX 3060 Ti).",
+   "source": "eval/results/tracking.json",
+   "dataset": "CAVIAR shopping centre, tracking subset (4 sequences x 2 views) - EnterExitCrossingPaths1, OneStopMoveEnter1, ThreePastShop1, TwoEnterShop1; every 2th frame; GT h<24px = ignore | measured on GPU (NVIDIA GeForce RTX 3060 Ti)",
+   "numbers": [
+    "gpu_bytetrack (yolo11m @960, conf 0.1): HOTA 0.682, MOTA 0.7366, IDF1 0.7931, IDSW 39",
+    "gpu_botsort (yolo11m @960, conf 0.1): HOTA 0.6777, MOTA 0.7357, IDF1 0.7868, IDSW 51",
+    "gpu_botsort_reid (yolo11m @960, conf 0.1): HOTA 0.6784, MOTA 0.7356, IDF1 0.7888, IDSW 51"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "reid_market1501.png": {
+   "file": "figures/reid_market1501.png",
+   "group": "reid",
+   "caption": "CMC Rank-1/5/10 and mAP of the shipped OSNet-AIN extractor on the Market-1501 test protocol; the weights never saw Market-1501. Measured on GPU (NVIDIA GeForce RTX 3060 Ti).",
+   "source": "eval/results/reid.json",
+   "dataset": "Market-1501 (v15.09.15) query / bounding_box_test - standard test protocol: 3,368 query vs 15,913 gallery (junk removed) | measured on GPU (NVIDIA GeForce RTX 3060 Ti)",
+   "numbers": [
+    "Rank-1 0.7007",
+    "Rank-5 0.8403",
+    "Rank-10 0.8842",
+    "mAP 0.4328",
+    "queries 3368, gallery 15913"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "reid_caviar_similarity.png": {
+   "file": "figures/reid_caviar_similarity.png",
+   "group": "reid_caviar",
+   "caption": "Distribution of crop-to-crop cosine similarity for same-person and different-person pairs within the held-out CAVIAR sequences, with the shipped matching threshold. CAVIAR ids are per camera view, so cross-view pairs of one person count as 'different' (FAR is pessimistic). Measured on GPU (NVIDIA GeForce RTX 3060 Ti).",
+   "source": "eval/results/reid_caviar.json",
+   "dataset": "CAVIAR shopping-centre GT person crops (h >= 48 px, every 5th frame) - hold-out sequences never used for training: EnterExitCrossingPaths1, EnterExitCrossingPaths2, OneLeaveShopReenter1, OneLeaveShopReenter2, TwoEnterShop1, TwoEnterShop2, TwoEnterShop3 | measured on GPU (NVIDIA GeForce RTX 3060 Ti)",
+   "numbers": [
+    "AUC 0.9666",
+    "TAR@1%FAR 0.6442 (threshold 0.6571)",
+    "TAR at 0.72 = 0.4377, FAR = 0.0021",
+    "median similarity same 0.7017, different 0.4119"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "reid_finetune_before_after.png": {
+   "file": "figures/reid_finetune_before_after.png",
+   "group": "reid_finetune",
+   "caption": "Re-ID before and after fine-tuning on Market-1501 train + CAVIAR train sequences (hold-out sequences never trained on); 30 epochs on cuda.",
+   "source": "eval/results/reid_finetune.json",
+   "dataset": "Market-1501 test protocol; CAVIAR hold-out sequences",
+   "numbers": [
+    "Market Rank-1: 0.7102 -> 0.9192",
+    "Market mAP: 0.4415 -> 0.7817",
+    "CAVIAR AUC: 0.9224 -> 0.9673",
+    "CAVIAR TAR@1%FAR: 0.4635 -> 0.6481"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "crowd_count_error.png": {
+   "file": "figures/crowd_count_error.png",
+   "group": "crowd",
+   "caption": "Person-count MAE and crowd-level accuracy on Mall (detector counts inside the dataset ROI at conf 0.5, capacity 50). Measured on GPU (NVIDIA GeForce RTX 3060 Ti).",
+   "source": "eval/results/crowd.json",
+   "dataset": "Mall dataset (Chen et al. 2012), 2,000 annotated frames - every 4th frame | measured on GPU (NVIDIA GeForce RTX 3060 Ti)",
+   "numbers": [
+    "yolo11s @960: MAE 16.258, bias -16.258, level accuracy 0.144",
+    "yolo11s @640: MAE 20.68, bias -20.68, level accuracy 0.018"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "demographics_by_group.png": {
+   "file": "figures/demographics_by_group.png",
+   "group": "demographics",
+   "caption": "Gender and age-band accuracy of the shipped FairFace model per race group (the dataset's own labels). Accuracy differs between groups; these estimates must not be used to make decisions about individuals. Measured on GPU (cuda).",
+   "source": "eval/results/demographics.json",
+   "dataset": "FairFace validation split (0.25 padding) - validation, all 10954 faces; parquet sha256 d0cfac2888356b3d3fa3d837bc30961d8c860934e4c5df862e8cb87812bfa137 | measured on GPU (cuda)",
+   "numbers": [
+    "overall gender 0.9439, age exact 0.6051, +/-1 0.9659",
+    "max gap between groups: {'gender_accuracy': 0.0656, 'age_exact': 0.0493, 'age_within_1': 0.0228}",
+    "East Asian: gender accuracy 0.9529, age band exact 0.6219, age band +/-1 0.9677",
+    "Indian: gender accuracy 0.9565, age band exact 0.6062, age band +/-1 0.9683",
+    "Black: gender accuracy 0.8997, age band exact 0.5726, age band +/-1 0.9557",
+    "White: gender accuracy 0.942, age band exact 0.5971, age band +/-1 0.9674",
+    "Middle Eastern: gender accuracy 0.9653, age band exact 0.6187, age band +/-1 0.9785",
+    "Latino_Hispanic: gender accuracy 0.9519, age band exact 0.6106, age band +/-1 0.9636",
+    "Southeast Asian: gender accuracy 0.9442, age band exact 0.6148, age band +/-1 0.9625"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "demographics_age_confusion.png": {
+   "file": "figures/demographics_age_confusion.png",
+   "group": "demographics",
+   "caption": "Row-normalised age-band confusion matrix on FairFace validation; most errors fall in a neighbouring band.",
+   "source": "eval/results/demographics.json",
+   "dataset": "FairFace validation split (0.25 padding) - validation, all 10954 faces; parquet sha256 d0cfac2888356b3d3fa3d837bc30961d8c860934e4c5df862e8cb87812bfa137 | measured on GPU (cuda)",
+   "numbers": [
+    "0-2: 0-2 151, 3-9 43, 10-19 2, 20-29 1, 30-39 1, 40-49 0, 50-59 0, 60-69 1, 70+ 0",
+    "3-9: 0-2 49, 3-9 1128, 10-19 153, 20-29 22, 30-39 2, 40-49 1, 50-59 0, 60-69 1, 70+ 0",
+    "10-19: 0-2 0, 3-9 207, 10-19 561, 20-29 385, 30-39 22, 40-49 4, 50-59 1, 60-69 1, 70+ 0",
+    "20-29: 0-2 0, 3-9 11, 10-19 217, 20-29 2412, 30-39 609, 40-49 42, 50-59 7, 60-69 2, 70+ 0",
+    "30-39: 0-2 0, 3-9 7, 10-19 27, 20-29 789, 30-39 1168, 40-49 313, 50-59 24, 60-69 2, 70+ 0",
+    "40-49: 0-2 0, 3-9 2, 10-19 5, 20-29 60, 30-39 449, 40-49 614, 50-59 210, 60-69 12, 70+ 1",
+    "50-59: 0-2 0, 3-9 1, 10-19 0, 20-29 4, 30-39 59, 40-49 244, 50-59 395, 60-69 86, 70+ 7",
+    "60-69: 0-2 0, 3-9 0, 10-19 0, 20-29 0, 30-39 1, 40-49 29, 50-59 115, 60-69 151, 70+ 25",
+    "70+: 0-2 0, 3-9 0, 10-19 0, 20-29 0, 30-39 0, 40-49 0, 50-59 11, 60-69 59, 70+ 48"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "demographics_lowres.png": {
+   "file": "figures/demographics_lowres.png",
+   "group": "demographics",
+   "caption": "Same faces at native resolution and downscaled to 32 px wide (every 4th face), approximating faces seen by a store camera.",
+   "source": "eval/results/demographics.json",
+   "dataset": "FairFace validation split (0.25 padding) - validation, all 10954 faces; parquet sha256 d0cfac2888356b3d3fa3d837bc30961d8c860934e4c5df862e8cb87812bfa137 | measured on GPU (cuda)",
+   "numbers": [
+    "gender accuracy: native 0.9394, low-res 0.9263",
+    "age band exact: native 0.6152, low-res 0.5823",
+    "age band +/-1: native 0.9679, low-res 0.9518"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "fire_precision_recall.png": {
+   "file": "figures/fire_precision_recall.png",
+   "group": "fire",
+   "caption": "Image-level precision, recall and false-positive rate of the fire/smoke model at three confidence thresholds (the shipped one first). Measured on GPU (NVIDIA GeForce RTX 3060 Ti).",
+   "source": "eval/results/fire.json",
+   "dataset": "D-Fire test split (de Venancio et al. 2022), 1-in-3 subset - test rows with row_idx % 3 == 0 | measured on GPU (NVIDIA GeForce RTX 3060 Ti)",
+   "numbers": [
+    "conf 0.4: precision 0.9061, recall 0.6784, FPR 0.0808 (TP 521, FP 54, FN 247, TN 614)",
+    "conf 0.5: precision 0.9202, recall 0.6003, FPR 0.0599 (TP 461, FP 40, FN 307, TN 628)",
+    "conf 0.6: precision 0.9348, recall 0.5039, FPR 0.0404 (TP 387, FP 27, FN 381, TN 641)",
+    "box AP50 fire 0.6125, smoke 0.5472",
+    "CAVIAR negatives: None instant / None k-of-n false alarms per hour"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "throughput_fps.png": {
+   "file": "figures/throughput_fps.png",
+   "group": "throughput",
+   "caption": "Frames per second per model and device. Rows marked CPU were measured on the development laptop's CPU and are inference-only; the end-to-end 20 FPS criterion is only shown when eval/results/throughput.json exists.",
+   "source": "eval/results/crowd.json, eval/results/detection.json, eval/results/fire.json, eval/results/throughput.json, eval/results/tracking.json",
+   "dataset": "CAVIAR / Mall / D-Fire eval runs (see each source)",
+   "numbers": [
+    "detection: yolo11m @960 - GPU: 36.90 FPS (eval/results/detection.json)",
+    "detection: yolo11s @640 - GPU: 84.03 FPS (eval/results/detection.json)",
+    "detection: yolo11s @960 - GPU: 66.23 FPS (eval/results/detection.json)",
+    "detection: yolov8n @640 - GPU: 85.47 FPS (eval/results/detection.json)",
+    "crowd: yolo11s @960 - GPU: 63.69 FPS (eval/results/crowd.json)",
+    "crowd: yolo11s @640 - GPU: 172.41 FPS (eval/results/crowd.json)",
+    "tracking: yolo11m @960 - GPU: 38.61 FPS (eval/results/tracking.json)",
+    "tracking: yolo11m @960 - GPU: 34.84 FPS (eval/results/tracking.json)",
+    "tracking: yolo11m @960 - GPU: 19.08 FPS (eval/results/tracking.json)",
+    "fire: fire-smoke @640 - GPU: 40.98 FPS (eval/results/fire.json)",
+    "camera 10: median 20.81 FPS, min 14.01",
+    "camera 9: median 20.8 FPS, min 14.0",
+    "camera 45: median 20.6 FPS, min 14.0",
+    "camera 46: median 20.8 FPS, min 14.02"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "search_latency.png": {
+   "file": "figures/search_latency.png",
+   "group": "search_latency",
+   "caption": "Top-10 cosine search latency over 100000 512-d embeddings with hnsw vector_cosine_ops (m=16, ef_construction=64), ef_search 40. Measured on CPU (AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD) (database on the same machine).",
+   "source": "eval/results/search_latency.json",
+   "dataset": "synthetic Re-ID-like embeddings (10000 identities x 10 views, noise 0.6, seed 0) - 100000 stored, 1000 queries | measured on CPU (AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD)",
+   "numbers": [
+    "p50 2.82 ms",
+    "p95 4.06 ms",
+    "p99 4.74 ms",
+    "mean 2.94 ms",
+    "recall@10 0.9724"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "synopsis_compression.png": {
+   "file": "figures/synopsis_compression.png",
+   "group": "synopsis",
+   "caption": "Duration of the source recording and of its synopsis video; the criterion asks for >= 10x with every event kept.",
+   "source": "eval/results/synopsis.json",
+   "dataset": "CAVIAR corridor camera, all 26 sequences concatenated - 24.2 min | measured on CPU (AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD)",
+   "numbers": [
+    "original 1451.84 s, synopsis 331.52 s",
+    "compression 4.38x",
+    "tubes kept 491, preserved 491, dropped 0"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "adversarial_ap.png": {
+   "file": "figures/adversarial_ap.png",
+   "group": "adversarial",
+   "caption": "Person AP@0.5 of the deployed detector on clean, FGSM and PGD images (ART, white-box), without and with input defences. Measured on GPU (NVIDIA GeForce RTX 3060 Ti).",
+   "source": "eval/results/adversarial.json",
+   "dataset": "COCO val2017 images with a non-crowd person (official annotations) - first 50 qualifying val2017 images | measured on GPU (NVIDIA GeForce RTX 3060 Ti)",
+   "numbers": [
+    "no defence: clean 0.8257, fgsm 0.535, pgd 0.0384",
+    "jpeg q75: clean 0.7955, fgsm 0.6076, pgd 0.5756",
+    "median 3x3: clean 0.807, fgsm 0.6237, pgd 0.4025",
+    "PGD retention 0.0465"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "qual_detection_coco.png": {
+   "file": "figures/qual_detection_coco.png",
+   "group": "q_detection",
+   "caption": "Person detections of yolo11m.pt @960 (conf 0.5) on the first COCO val2017 person images by id; IoU 0.5 matching, GT people under 24 px tall ignored. A panel is a FAILURE when its F1 is below 0.8.",
+   "source": "inference at figure time",
+   "dataset": "COCO val2017 person subset (official annotations)",
+   "numbers": [
+    "image 139: TP 1, FP 0, missed 1 (FAILURE)",
+    "image 785: TP 1, FP 0, missed 0",
+    "image 872: TP 1, FP 0, missed 1 (FAILURE)",
+    "image 885: TP 3, FP 5, missed 0 (FAILURE)"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "qual_tracking_caviar.png": {
+   "file": "figures/qual_tracking_caviar.png",
+   "group": "q_tracking",
+   "caption": "Confirmed track IDs of the shipped tracker (yolo11m.pt @960, conf 0.1) on CAVIAR EnterExitCrossingPaths1 (cam1_corridor), every 2nd frame; three evenly spaced frames and the first ID switch (or miss) found.",
+   "source": "inference at figure time",
+   "dataset": "CAVIAR EnterExitCrossingPaths1 cam1_corridor (EC IST CAVIAR project GT)",
+   "numbers": [
+    "frame 0: track ids []; GT ids [0, 1]",
+    "frame 190: track ids [3, 6, 1, 7, 8]; GT ids [0, 1, 3, 4]",
+    "frame 382: track ids [3, 6, 1, 7, 10]; GT ids [0, 1, 4]",
+    "frame 26: track ids [1, 2, 3]; GT ids [0, 1, 2] - FAILURE missed: 1 GT person(s) without a confirmed track"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "qual_reid_crossview.png": {
+   "file": "figures/qual_reid_crossview.png",
+   "group": "q_reid",
+   "caption": "Top rows: tracklet embeddings (mean of 5 crops) of EnterExitCrossingPaths1 matched across the two views with the Hungarian algorithm and REID_T_MATCH 0.72; CAVIAR GT does not link ids across views, so these rows are judged by eye. Bottom rows use GT within one view: the most similar pair of different people and the least similar pair of the same person over all hold-out sequences.",
+   "source": "inference at figure time",
+   "dataset": "CAVIAR hold-out sequences (never used for Re-ID training)",
+   "numbers": [
+    "view 1 2 vs view 2 3: sim 0.63 < 0.72 -> different global IDs",
+    "view 1 3 vs view 2 2: sim 0.52 < 0.72 -> different global IDs",
+    "view 1 0 vs view 2 1: sim 0.51 < 0.72 -> different global IDs",
+    "FAILURE: different GT people, same view (TwoEnterShop3/cam1_corridor/19 vs TwoEnterShop3/cam1_corridor/18): sim 0.95 >= 0.72 -> would merge",
+    "FAILURE: same GT person TwoEnterShop2/cam1_corridor/2, >= 3 s apart: sim 0.29 < 0.72 -> split into two IDs"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "qual_crowd_mall.png": {
+   "file": "figures/qual_crowd_mall.png",
+   "group": "q_crowd",
+   "caption": "Counted people (yolo11s.pt @960, conf 0.5, head point inside the ROI outline) vs annotated heads on Mall. Three evenly spaced frames of the frozen sample plus the worst of three more; a FAILURE is a wrong crowd level.",
+   "source": "inference at figure time",
+   "dataset": "Mall dataset (Chen et al. 2012)",
+   "numbers": [
+    "seq_000001.jpg: predicted 17, GT 29, level medium vs medium",
+    "seq_000397.jpg: predicted 16, GT 50, level medium vs critical (FAILURE)",
+    "seq_000797.jpg: predicted 15, GT 26, level medium vs medium",
+    "seq_001597.jpg: predicted 10, GT 30, level low vs high (FAILURE)"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "qual_fire_dfire.png": {
+   "file": "figures/qual_fire_dfire.png",
+   "group": "q_fire",
+   "caption": "fire-smoke.pt at the shipped confidence 0.4 on the first fire, smoke-only and negative images of the frozen D-Fire test subset; an image is a FAILURE when the alarm decision disagrees with the label.",
+   "source": "inference at figure time",
+   "dataset": "D-Fire test split (de Venancio et al. 2022)",
+   "numbers": [
+    "AoF06723.jpg: GT negative, predicted []",
+    "AoF06978.jpg: GT smoke, predicted [] (FAILURE)",
+    "AoF07719.jpg: GT fire, predicted [] (FAILURE)",
+    "AoF07722.jpg: GT fire, predicted [] (FAILURE)"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "qual_emotion_fer2013.png": {
+   "file": "figures/qual_emotion_fer2013.png",
+   "group": "q_emotion",
+   "caption": "The first eight FER-2013 test faces in the frozen order with the shipped model's 7-class prediction (AffectNet-trained, cross-dataset).",
+   "source": "inference at figure time",
+   "dataset": "FER-2013 public test split",
+   "numbers": [
+    "s0000000: true angry, predicted angry",
+    "s0000001: true angry, predicted surprised (FAILURE)",
+    "s0000002: true angry, predicted angry",
+    "s0000003: true angry, predicted angry",
+    "s0000004: true angry, predicted angry",
+    "s0000005: true angry, predicted angry",
+    "s0000006: true angry, predicted neutral (FAILURE)",
+    "s0000007: true angry, predicted fearful (FAILURE)"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "qual_demographics_fairface.png": {
+   "file": "figures/qual_demographics_fairface.png",
+   "group": "q_demographics",
+   "caption": "The first eight FairFace validation faces with predicted gender and age band; FAILURE = wrong gender or age off by more than one band. Bias caveat: accuracy differs between demographic groups (max gap between race groups: {'gender_accuracy': 0.0656, 'age_exact': 0.0493, 'age_within_1': 0.0228}); the binary gender label is the dataset's and these estimates must not be used to decide anything about an individual.",
+   "source": "inference at figure time",
+   "dataset": "FairFace validation split (0.25 padding)",
+   "numbers": [
+    "row 0: true male, 3-9; pred male, 10-19",
+    "row 1: true female, 50-59; pred female, 30-39 (FAILURE)",
+    "row 2: true male, 30-39; pred male, 30-39",
+    "row 3: true female, 20-29; pred female, 20-29",
+    "row 4: true male, 20-29; pred male, 20-29",
+    "row 5: true male, 30-39; pred male, 30-39",
+    "row 6: true male, 20-29; pred male, 20-29",
+    "row 7: true male, 3-9; pred male, 3-9"
+   ],
+   "generated": "2026-11-16 23:32"
+  },
+  "qual_adversarial.png": {
+   "file": "figures/qual_adversarial.png",
+   "group": "q_adversarial",
+   "caption": "The same COCO image clean and after white-box FGSM / PGD attacks on yolo11m.pt (ART, L-inf, uint8-quantised), detections at conf 0.5. The perturbation is invisible but removes detections; attacked panels that lose a person are marked FAILURE.",
+   "source": "inference at figure time",
+   "dataset": "COCO val2017 image 000000000139.jpg (official annotations)",
+   "numbers": [
+    "clean: TP 1, FP 0, missed 1 of 2",
+    "FGSM eps 8/255: TP 1, FP 0, missed 1 of 2 (FAILURE)",
+    "PGD eps 8/255, 10 steps: TP 0, FP 13, missed 2 of 2 (FAILURE)"
+   ],
+   "generated": "2026-11-16 23:32"
   }
  },
  "gaps": {}

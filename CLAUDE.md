@@ -91,6 +91,27 @@ Done on the dev box:
 - Golden-clip regression test passes.
 - `backend/scripts/train_reid.py`, ready but not run. It is too slow on the dev-box CPU.
 
+## Demo PC session (16 Nov 2026): done
+
+- Python 3.12 venv (only one: `backend/.venv`), CUDA torch 2.15 + cu132; fresh Docker DB migrated to head.
+- `eval/fetch_datasets.py` now also fetches CAVIAR, Mall and FairFace (no dev-box copy needed).
+- Re-ID fine-tuned on the GPU (items 1 and 5 of the list below). The app uses `osnet_ain_x1_0_omnitrack.pth`,
+  `REID_T_MATCH=0.72` and `REID_MIN_CROP_HEIGHT_FRAC=0.17` (set in `backend/.env`).
+- All evals run on the GPU; numbers are in `docs/EVALUATION.md`; final report `docs/report/FINAL_REPORT.pdf`.
+- Jury demo recorded with `backend/scripts/record_demo.py` (output in `backend/storage/demo_recording/`).
+- Fire: new model `fire-smoke-omnitrack.pt` (`scripts/prepare_fire_data.py` + `scripts/train_fire.py`, hard negatives),
+  set as `FIRE_MODEL_PATH` in `.env`. Fire/product/emotion now run only on feeds that select them (`specialists`
+  param, Add feed checkboxes; `DEFAULT_FEED_SPECIALISTS` empty) - a feed without fire watch never raises fire alerts.
+- Throughput 20.6 FPS on 4 x 720p: separate CUDA-stream workers (detect / embed / specialists), coalesced detect
+  batches, time-based specialist cadence (`FIRE_INTERVAL_S`, `EMOTION_INTERVAL_S`), GPU letterbox
+  (`PERSON_GPU_PREPROCESS`, gated by `eval/detect_gpu_gate.py`). Shipped default stays `PROCESSING_FPS=6`.
+- Re-ID on arbitrary video: cameras not in any topology link are "unknown" (may overlap, default transit);
+  per-camera self-calibration from co-visible tracks raises a camera's gate on confusable footage
+  (`REID_SELFCAL*`). Checks: `eval/reid_unseen_video.py` (EPFL lab, 4 people: 19 ids/0 cross-camera -> 9/6),
+  `eval/reid_selfcal.py`, `eval/reid_crossview.py` (18 hand-linked CAVIAR pairs).
+- Still open: checkout annotations, CAVIAR cross-view (front view too blurred; `REID_T_MATCH_CROSS` left unset),
+  floor calibration (item 105), owner actions (item 5).
+
 ## To do on the demo PC
 
 1. **Train Re-ID on the GPU.** Follow `docs/REID_TRAINING.md`: copy `storage/datasets/market1501` and
@@ -121,3 +142,6 @@ Done on the dev box:
    - This machine's OpenCV build may lack H.264, so evidence clips can fall back to `.webm`.
    - Stock OSNet confuses people on CAVIAR's small crops (same camera, different people sharing an ID).
      The GPU fine-tune (item 1) is the fix; do not hand-tune thresholds.
+   - Fire false-positive rate on D-Fire is 0.060 (target < 0.05) even with the fine-tuned model.
+   - Cross-view Re-ID on CAVIAR's corridor/front pair stays weak (front view tiny and blurred; only 14 % of handovers at
+     >= 90 % precision). On clearer unseen footage (EPFL) cross-camera linking works but fragments (9 ids for 4 people).

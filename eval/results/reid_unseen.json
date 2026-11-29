@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "reid_unseen",
+  "title": "Re-ID on unseen video",
+  "criterion": "Generalisation check: global identities and cross-camera links on a multi-camera clip set never used for tuning (EPFL laboratory, 4 people); not in the proposal",
+  "status": "measured",
+  "primary": {
+    "metric": "Share of people linked across both cameras",
+    "value": 1.5,
+    "target": null,
+    "op": null,
+    "unit": "ratio",
+    "passed": null
+  },
+  "metrics": {
+    "people_in_scene": 4,
+    "identities_created": 9,
+    "identities_on_both_cameras": 6,
+    "identities_by_camera_count": {
+      "1": 3,
+      "2": 6
+    },
+    "fragmentation": 2.25,
+    "views_per_identity_median": 4,
+    "quality_gate_this_run": {
+      "edge": 1149,
+      "aspect": 200,
+      "ok": 841,
+      "low_conf": 110,
+      "occluded": 43,
+      "too_small": 10
+    },
+    "t_match": 0.72,
+    "t_match_cross": null,
+    "clips": [
+      "epfl/4p-c0.avi",
+      "epfl/4p-c1.avi"
+    ]
+  },
+  "dataset": {
+    "name": "EPFL multi-camera pedestrian 'laboratory' 4p (CVLab-EPFL, research use)",
+    "split": "cameras ['epfl/4p-c0.avi', 'epfl/4p-c1.avi']",
+    "source": "https://www.epfl.ch/labs/cvlab/data/data-pom-index-php/",
+    "n_people": 4
+  },
+  "model": {
+    "name": "running OmniTrack pipeline (shipped Re-ID weights and thresholds)"
+  },
+  "hardware": {
+    "cpu": "AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD",
+    "logical_cores": 12,
+    "threads_used": null,
+    "os": "Windows 11",
+    "python": "3.12.16",
+    "device": null,
+    "gpu": null,
+    "ram_gb": 17.1
+  },
+  "git": {
+    "commit": "0ac99f49280d3398adc6e8232b5bd415ff466750",
+    "branch": "remediation-dev-box",
+    "dirty": true
+  },
+  "script": "eval/reid_unseen_video.py",
+  "command": "reid_unseen_video.py --people 4",
+  "created_at": "2026-11-16T16:40:59+00:00",
+  "duration_s": 190.0,
+  "peak_rss_mb": 32.2,
+  "notes": [
+    "Unseen footage: no model or threshold was tuned on it. No topology configured.",
+    "Ideal: identities_created == people_in_scene and every identity on both cameras."
+  ],
+  "passed": null
+}

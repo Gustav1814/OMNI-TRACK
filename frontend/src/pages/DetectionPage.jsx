@@ -26,6 +26,13 @@ import withViewTransition, { prefersReducedMotion } from '../lib/viewTransition'
 const title = (value) => String(value || 'unknown').replace(/[_-]/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
 const filename = (value) => String(value || '').split(/[\\/]/).pop();
 
+// Per-feed specialist models (backend `specialists` param). Labels are what operators see.
+const SPECIALISTS = [
+    { key: 'fire', label: 'Fire & smoke watch' },
+    { key: 'product', label: 'Product detection' },
+    { key: 'emotion', label: 'Emotion & demographics' },
+];
+
 export default function DetectionPage() {
     const [form, setForm] = useState({
         cameraId: '1',
@@ -35,6 +42,12 @@ export default function DetectionPage() {
         fps: '30',
         enableReid: true,
         loop: false,
+        // Extra models for this feed only. Off by default: a feed only raises fire alerts
+        // when fire watch is ticked for it.
+        fire: false,
+        product: false,
+        emotion: false,
+        tracker: 'bytetrack',
     });
     const [focusFeed, setFocusFeed] = useState(null);
     const [minimizedFeeds, setMinimizedFeeds] = useState(() => new Set());
@@ -144,6 +157,7 @@ export default function DetectionPage() {
         try {
             const { cameraId, streamType, source, zone, fps, enableReid, loop } = form;
             if (!source?.toString().trim()) throw new Error('Pick a video source before adding the feed.');
+            const specialists = SPECIALISTS.filter((s) => form[s.key]).map((s) => s.key);
             const res = await detectionAPI.start(Number(cameraId), {
                 source,
                 stream_type: streamType,
@@ -152,13 +166,17 @@ export default function DetectionPage() {
                 skip_frames: 1,
                 model_mode: 'auto',
                 enable_reid: enableReid,
-                tracker: 'bytetrack',
+                tracker: form.tracker,
                 // Only sent for uploaded clips; live sources never loop.
                 ...(streamType === 'file' ? { loop } : {}),
+                specialists,
             });
             const usedModel = res?.data?.model || currentModel?.default_model || 'person detector';
+            const extras = specialists.length
+                ? SPECIALISTS.filter((s) => specialists.includes(s.key)).map((s) => s.label.toLowerCase()).join(', ')
+                : 'no extra models';
             setNotice(
-                `Camera ${cameraId} added · ${usedModel} · ByteTrack · Re-ID ${enableReid ? 'on' : 'off'}.`
+                `Camera ${cameraId} added · ${usedModel} · ${form.tracker === 'botsort' ? 'BoT-SORT' : 'ByteTrack'} · Re-ID ${enableReid ? 'on' : 'off'} · ${extras}.`
             );
             await Promise.all([refreshPipeline(), refreshDet()]);
         } catch (e) {
@@ -426,10 +444,37 @@ export default function DetectionPage() {
                                 )}
                             </div>
 
+                            <div className="form-group">
+                                <label className="form-label" htmlFor="det-tracker">Tracker</label>
+                                <select
+                                    id="det-tracker"
+                                    className="form-select"
+                                    value={form.tracker}
+                                    onChange={(e) => setForm({ ...form, tracker: e.target.value })}
+                                >
+                                    <option value="bytetrack">ByteTrack (default, best on CCTV corridors)</option>
+                                    <option value="botsort">BoT-SORT (slightly better in crowded aisles)</option>
+                                </select>
+                            </div>
+
+                            <fieldset className="ops-form-checks" aria-describedby="det-specialists-hint">
+                                <legend className="form-label">Extra models on this feed</legend>
+                                {SPECIALISTS.map((s) => (
+                                    <label key={s.key} className="ops-check">
+                                        <input
+                                            type="checkbox"
+                                            checked={form[s.key]}
+                                            onChange={(e) => setForm({ ...form, [s.key]: e.target.checked })}
+                                        />
+                                        <span>{s.label}</span>
+                                    </label>
+                                ))}
+                            </fieldset>
+
                             <div className="ops-form-foot">
-                                <p className="form-hint">
-                                    Person detector <span className="mono">{personModel}</span>. Fire, product and emotion
-                                    run as separate streams and never change people counts.
+                                <p className="form-hint" id="det-specialists-hint">
+                                    Person detector <span className="mono">{personModel}</span> always runs. Extra models run
+                                    only on feeds where they are ticked: a feed without fire watch never raises fire alerts.
                                 </p>
                                 <button type="submit" className="btn btn-primary" disabled={busy}>
                                     <Plus {...ic} /> Add feed

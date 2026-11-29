@@ -18,11 +18,11 @@
       "imgsz": 960,
       "level_accuracy": 0.144,
       "count_mae": 16.258,
-      "count_rmse": 17.223,
+      "count_rmse": 17.222,
       "count_bias": -16.258,
       "gt_mean_count": 31.17,
       "n_frames": 500,
-      "ms_per_frame": 239.3
+      "ms_per_frame": 15.7
     },
     "variants": [
       {
@@ -30,22 +30,22 @@
         "imgsz": 960,
         "level_accuracy": 0.144,
         "count_mae": 16.258,
-        "count_rmse": 17.223,
+        "count_rmse": 17.222,
         "count_bias": -16.258,
         "gt_mean_count": 31.17,
         "n_frames": 500,
-        "ms_per_frame": 239.3
+        "ms_per_frame": 15.7
       },
       {
         "model": "yolo11s.pt",
         "imgsz": 640,
         "level_accuracy": 0.018,
         "count_mae": 20.68,
-        "count_rmse": 21.922,
+        "count_rmse": 21.924,
         "count_bias": -20.68,
         "gt_mean_count": 31.17,
         "n_frames": 500,
-        "ms_per_frame": 97.6
+        "ms_per_frame": 5.8
       }
     ],
     "capacity": 50,
@@ -69,7 +69,7 @@
     "split": "every 4th frame",
     "source": "https://personal.ie.cuhk.edu.hk/~ccloy/downloads_mall_dataset.html",
     "license": "Mall dataset: research use with citation",
-    "manifest": "eval/manifests/mall_crowd.json",
+    "manifest": "eval\\manifests\\mall_crowd.json",
     "manifest_sha256": "08bf3e351af28e1579f4d707db8e91b6e6afc8d7735d57f219f63476a617e3b5",
     "n_items": 500
   },
@@ -83,26 +83,26 @@
     "sha256": "85a76fe86dd8afe384648546b56a7a78580c7cb7b404fc595f97969322d502d5"
   },
   "hardware": {
-    "cpu": "12th Gen Intel(R) Core(TM) i5-1245U",
+    "cpu": "AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD",
     "logical_cores": 12,
     "threads_used": 4,
-    "os": "Linux 7.0.0-43-generic",
+    "os": "Windows 11",
     "python": "3.12.16",
-    "device": "cpu",
-    "gpu": null,
-    "ram_gb": 15.8,
-    "torch": "2.15.0+cpu"
+    "device": "cuda:0",
+    "gpu": "NVIDIA GeForce RTX 3060 Ti",
+    "ram_gb": 17.1,
+    "torch": "2.15.0+cu132"
   },
   "git": {
-    "commit": "31c93786f870f23cc3676e793e2cc3ec326b7de5",
-    "branch": "main",
+    "commit": "0ac99f49280d3398adc6e8232b5bd415ff466750",
+    "branch": "remediation-dev-box",
     "dirty": true
   },
   "script": "eval/crowd.py",
-  "command": "crowd.py",
-  "created_at": "2026-11-14T23:16:53+00:00",
-  "duration_s": 2175.1,
-  "peak_rss_mb": 882.7,
+  "command": "crowd.py --threads 4",
+  "created_at": "2026-11-16T13:24:34+00:00",
+  "duration_s": 16.8,
+  "peak_rss_mb": 1450.2,
   "notes": [
     "Level = app.ai.crowd_density classifier on the count (thresholds 10/30/60/90% of capacity); the GT level uses the same classifier on the GT head count.",
     "Mall is a dense overhead-ish mall view with heavy occlusion; detector-based counting undercounts occluded people (see count_bias)."

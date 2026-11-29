@@ -1,0 +1,157 @@
+{
+  "arch": "osnet_ain_x1_0",
+  "init": "model_weight/osnet_ain_x1_0_msmt17.pth",
+  "weights": "model_weight/osnet_ain_x1_0_omnitrack.pth",
+  "train": {
+    "images": 27167,
+    "identities": 940,
+    "caviar_identities": 189,
+    "epochs": 30,
+    "batch": "16x4",
+    "lr": 0.00035,
+    "device": "cuda",
+    "amp": true,
+    "ema": 0.998,
+    "head_warmup_epochs": 1,
+    "caviar_ids_per_batch": 4,
+    "clip_grad": 5.0,
+    "val_sequences": [
+      "OneShopOneWait2",
+      "ShopAssistant2",
+      "TwoLeaveShop2"
+    ],
+    "selected_epoch": 26,
+    "val_history": [
+      {
+        "epoch": 2,
+        "tar_at_1pct_far": 0.5011167768190878,
+        "auc": 0.9356216761215115
+      },
+      {
+        "epoch": 4,
+        "tar_at_1pct_far": 0.5655752473067233,
+        "auc": 0.9449420344258869
+      },
+      {
+        "epoch": 6,
+        "tar_at_1pct_far": 0.6017353653619014,
+        "auc": 0.9554255160636786
+      },
+      {
+        "epoch": 8,
+        "tar_at_1pct_far": 0.6188888285139862,
+        "auc": 0.9602763487206728
+      },
+      {
+        "epoch": 10,
+        "tar_at_1pct_far": 0.6298306674636154,
+        "auc": 0.9633989473519373
+      },
+      {
+        "epoch": 12,
+        "tar_at_1pct_far": 0.6417906179307742,
+        "auc": 0.9668399731280867
+      },
+      {
+        "epoch": 14,
+        "tar_at_1pct_far": 0.646732462600131,
+        "auc": 0.968973492491822
+      },
+      {
+        "epoch": 16,
+        "tar_at_1pct_far": 0.6624674333008262,
+        "auc": 0.9708832109848751
+      },
+      {
+        "epoch": 18,
+        "tar_at_1pct_far": 0.676643778223281,
+        "auc": 0.9727115294726354
+      },
+      {
+        "epoch": 20,
+        "tar_at_1pct_far": 0.684373990110591,
+        "auc": 0.9739539643176569
+      },
+      {
+        "epoch": 22,
+        "tar_at_1pct_far": 0.6914006754998328,
+        "auc": 0.9749155084279395
+      },
+      {
+        "epoch": 24,
+        "tar_at_1pct_far": 0.6963768385349489,
+        "auc": 0.9755285189703119
+      },
+      {
+        "epoch": 26,
+        "tar_at_1pct_far": 0.698001241180895,
+        "auc": 0.9757468659571091
+      },
+      {
+        "epoch": 28,
+        "tar_at_1pct_far": 0.6967114426011033,
+        "auc": 0.9757426435363916
+      },
+      {
+        "epoch": 30,
+        "tar_at_1pct_far": 0.6949840848578791,
+        "auc": 0.975619736067077
+      }
+    ]
+  },
+  "before": {
+    "caviar_holdout": {
+      "auc": 0.9223698266217939,
+      "thr_at_1pct_far": 0.6908524632453918,
+      "tar_at_1pct_far": 0.46346672378600406,
+      "same_median": 0.679857611656189,
+      "diff_median": 0.46963560581207275,
+      "pos_pairs": 158732,
+      "neg_pairs": 2710849,
+      "sequences": [
+        "EnterExitCrossingPaths1",
+        "EnterExitCrossingPaths2",
+        "OneLeaveShopReenter1",
+        "OneLeaveShopReenter2",
+        "TwoEnterShop1",
+        "TwoEnterShop2",
+        "TwoEnterShop3"
+      ]
+    },
+    "market1501": {
+      "rank1": 0.7102137767220903,
+      "mAP": 0.44150031164688225,
+      "queries": 3368
+    }
+  },
+  "after": {
+    "caviar_holdout": {
+      "auc": 0.9673174529604266,
+      "thr_at_1pct_far": 0.6630620956420898,
+      "tar_at_1pct_far": 0.648149081470655,
+      "same_median": 0.7094196081161499,
+      "diff_median": 0.41615527868270874,
+      "pos_pairs": 158732,
+      "neg_pairs": 2710849,
+      "sequences": [
+        "EnterExitCrossingPaths1",
+        "EnterExitCrossingPaths2",
+        "OneLeaveShopReenter1",
+        "OneLeaveShopReenter2",
+        "TwoEnterShop1",
+        "TwoEnterShop2",
+        "TwoEnterShop3"
+      ]
+    },
+    "market1501": {
+      "rank1": 0.9192399049881235,
+      "mAP": 0.7817386727518095,
+      "queries": 3368
+    }
+  },
+  "notes": [
+    "Market-1501 numbers are in-domain after fine-tuning (standard train/test protocol).",
+    "CAVIAR hold-out sequences were never trained on or used for model selection; they are the cross-camera demo clips.",
+    "The checkpoint was selected on the separate CAVIAR validation sequences."
+  ]
+}

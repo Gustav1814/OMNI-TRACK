@@ -1,0 +1,191 @@
+{
+  "schema": 1,
+  "id": "fire",
+  "title": "Fire and smoke",
+  "criterion": "Fire > 90% precision, < 5% false-positive rate",
+  "status": "measured",
+  "primary": {
+    "metric": "Precision",
+    "value": 0.8038,
+    "target": 0.9,
+    "op": ">",
+    "unit": "ratio",
+    "passed": false
+  },
+  "metrics": {
+    "dfire": {
+      "operating_conf": 0.5,
+      "operating_points": [
+        {
+          "conf": 0.4,
+          "precision": 0.7704,
+          "recall": 0.3932,
+          "fpr": 0.1347,
+          "tp": 302,
+          "fp": 90,
+          "fn": 466,
+          "tn": 578
+        },
+        {
+          "conf": 0.5,
+          "precision": 0.8038,
+          "recall": 0.2773,
+          "fpr": 0.0778,
+          "tp": 213,
+          "fp": 52,
+          "fn": 555,
+          "tn": 616
+        },
+        {
+          "conf": 0.6,
+          "precision": 0.7885,
+          "recall": 0.1602,
+          "fpr": 0.0494,
+          "tp": 123,
+          "fp": 33,
+          "fn": 645,
+          "tn": 635
+        }
+      ],
+      "recall_fire_images": 0.4108,
+      "recall_smoke_only_images": 0.1533,
+      "ap50_fire": 0.2717,
+      "ap50_smoke": 0.1048,
+      "n_images": 1436,
+      "n_positive": 768,
+      "n_negative": 668,
+      "ms_per_image": 15.5
+    },
+    "caviar_negatives": {
+      "sequences": [
+        "EnterExitCrossingPaths2",
+        "OneLeaveShop2",
+        "OneLeaveShopReenter2",
+        "OneShopOneWait2",
+        "OneStopEnter2",
+        "OneStopMoveEnter2",
+        "OneStopMoveNoEnter2",
+        "OneStopNoEnter2",
+        "ShopAssistant2",
+        "ThreePastShop2",
+        "TwoEnterShop2",
+        "TwoLeaveShop1",
+        "WalkByShop1"
+      ],
+      "video_hours": 0.483,
+      "n_scans": 3620,
+      "positive_scans": 136,
+      "scan_fpr": 0.03757,
+      "false_alarms_app_rule": 4,
+      "false_alarms_app_rule_per_hour": 8.28,
+      "rule": "app rule: hit = box conf >= 0.5 and area >= 0.05% of frame; 3 of 5 scans; clear after 30 s; scan every 0.5 s",
+      "clips_with_alarm": [
+        "OneShopOneWait2/cam1_corridor",
+        "OneStopMoveNoEnter2/cam2_front",
+        "ShopAssistant2/cam2_front",
+        "WalkByShop1/cam1_corridor"
+      ]
+    },
+    "store_clips": {
+      "rule": "app rule: hit = box conf >= 0.5 and area >= 0.05% of frame; 3 of 5 scans; clear after 30 s; scan every 0.5 s",
+      "clips": {
+        "fire-room.mp4": {
+          "contains_fire": true,
+          "seconds": 53.1,
+          "alarms": 1,
+          "alarm_times_s": [
+            23.5
+          ],
+          "reopens": 0
+        },
+        "product-detection.mp4": {
+          "contains_fire": false,
+          "seconds": 45.0,
+          "alarms": 1,
+          "alarm_times_s": [
+            13.0
+          ],
+          "reopens": 0
+        },
+        "queue-1.mp4": {
+          "contains_fire": false,
+          "seconds": 298.7,
+          "alarms": 0,
+          "alarm_times_s": [],
+          "reopens": 0
+        },
+        "queue-2.mp4": {
+          "contains_fire": false,
+          "seconds": 26.0,
+          "alarms": 0,
+          "alarm_times_s": [],
+          "reopens": 0
+        },
+        "in-out-traffic.mp4": {
+          "contains_fire": false,
+          "seconds": 306.0,
+          "alarms": 0,
+          "alarm_times_s": [],
+          "reopens": 0
+        }
+      },
+      "fire_clips_alarmed": 1,
+      "fire_clips": 1,
+      "false_alarms_on_clean_clips": 1,
+      "clean_minutes": 11.26
+    }
+  },
+  "dataset": {
+    "name": "D-Fire test split (de Venancio et al. 2022), 1-in-3 subset",
+    "split": "test rows with row_idx % 3 == 0",
+    "source": "https://huggingface.co/datasets/badsaarow/d-fire @ 27f81e6f7d32fe3b29d366da9573b6150a3d148f",
+    "license": "D-Fire: CC0 1.0 (github.com/gaiasd/DFireDataset)",
+    "manifest": "eval\\manifests\\dfire_test.json",
+    "manifest_sha256": "888e9cbc71f818ecef82a3a0dcadc898e7fb592fe92a330226e803ef07c9c799",
+    "n_items": 1436
+  },
+  "model": {
+    "imgsz": 640,
+    "conf": 0.5,
+    "classes": {
+      "0": "fire",
+      "1": "smoke"
+    },
+    "name": "fire-smoke.pt",
+    "sha256": "73c2a9831506b79834b3d3ac20cc40422bb0d781d6e0c29f5f57612b35fcd5b3"
+  },
+  "hardware": {
+    "cpu": "AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD",
+    "logical_cores": 12,
+    "threads_used": 4,
+    "os": "Windows 11",
+    "python": "3.12.16",
+    "device": "cuda:0",
+    "gpu": "NVIDIA GeForce RTX 3060 Ti",
+    "ram_gb": 17.1,
+    "torch": "2.15.0+cu132"
+  },
+  "git": {
+    "commit": "0ac99f49280d3398adc6e8232b5bd415ff466750",
+    "branch": "remediation-dev-box",
+    "dirty": true
+  },
+  "script": "eval/fire.py",
+  "command": "fire.py --weight fire-smoke.pt --threads 4",
+  "created_at": "2026-11-16T15:41:25+00:00",
+  "duration_s": 144.0,
+  "peak_rss_mb": 1525.7,
+  "notes": [
+    "Primary = image-level precision on D-Fire at confidence 0.5 (the app's alarm gate); secondary = FPR on D-Fire negative images at the same threshold.",
+    "fire-smoke.pt is a team-trained YOLOv8n (Roboflow data, never D-Fire); fire-smoke-omnitrack.pt is fine-tuned on a D-Fire TRAIN subset + SKU-110K shelves + the CAVIAR train half (backend/scripts/train_fire.py). Neither saw D-Fire test, the CAVIAR eval half or the store clips.",
+    "Alarm counts use the app's own logic (app.analytics.definitions.fire_hit / fire_step)."
+  ],
+  "secondary": {
+    "metric": "False-positive rate",
+    "value": 0.0778,
+    "target": 0.05,
+    "op": "<",
+    "passed": false
+  },
+  "passed": false
+}

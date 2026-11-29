@@ -50,7 +50,7 @@ def _rel_source(path: Path) -> str:
     """Path relative to its video root (what the UI shows / sends back)."""
     for root in settings.VIDEO_SOURCE_DIRS:
         try:
-            return str(path.relative_to(os.path.realpath(root)))
+            return path.relative_to(os.path.realpath(root)).as_posix()  # same form on Windows and Linux
         except ValueError:
             continue
     return path.name

@@ -6,7 +6,7 @@
   "status": "measured",
   "primary": {
     "metric": "mAP@0.5",
-    "value": 0.8512,
+    "value": 0.8734,
     "target": 0.85,
     "op": ">",
     "unit": "ratio",
@@ -14,47 +14,58 @@
   },
   "metrics": {
     "primary": {
-      "ap50": 0.8512,
-      "max_recall": 0.9547,
-      "precision_at_conf0.5": 0.9117,
-      "recall_at_conf0.5": 0.7246,
+      "ap50": 0.8734,
+      "max_recall": 0.9512,
+      "precision_at_conf0.5": 0.9248,
+      "recall_at_conf0.5": 0.7468,
       "n_frames": 487,
       "n_gt_boxes": 1169,
-      "ms_per_frame": 315.9,
-      "model": "yolo11s.pt",
+      "ms_per_frame": 27.1,
+      "model": "yolo11m.pt",
       "imgsz": 960
     },
     "variants": [
       {
-        "ap50": 0.8512,
-        "max_recall": 0.9547,
-        "precision_at_conf0.5": 0.9117,
-        "recall_at_conf0.5": 0.7246,
+        "ap50": 0.8734,
+        "max_recall": 0.9512,
+        "precision_at_conf0.5": 0.9248,
+        "recall_at_conf0.5": 0.7468,
         "n_frames": 487,
         "n_gt_boxes": 1169,
-        "ms_per_frame": 315.9,
-        "model": "yolo11s.pt",
+        "ms_per_frame": 27.1,
+        "model": "yolo11m.pt",
         "imgsz": 960
       },
       {
         "ap50": 0.8462,
         "max_recall": 0.9435,
-        "precision_at_conf0.5": 0.916,
+        "precision_at_conf0.5": 0.9169,
         "recall_at_conf0.5": 0.7365,
         "n_frames": 487,
         "n_gt_boxes": 1169,
-        "ms_per_frame": 145.9,
+        "ms_per_frame": 11.9,
         "model": "yolo11s.pt",
         "imgsz": 640
       },
       {
-        "ap50": 0.8288,
-        "max_recall": 0.9572,
-        "precision_at_conf0.5": 0.9792,
-        "recall_at_conf0.5": 0.6031,
+        "ap50": 0.8503,
+        "max_recall": 0.9547,
+        "precision_at_conf0.5": 0.9116,
+        "recall_at_conf0.5": 0.7237,
         "n_frames": 487,
         "n_gt_boxes": 1169,
-        "ms_per_frame": 58.8,
+        "ms_per_frame": 15.1,
+        "model": "yolo11s.pt",
+        "imgsz": 960
+      },
+      {
+        "ap50": 0.8289,
+        "max_recall": 0.9572,
+        "precision_at_conf0.5": 0.9792,
+        "recall_at_conf0.5": 0.6039,
+        "n_frames": 487,
+        "n_gt_boxes": 1169,
+        "ms_per_frame": 11.7,
         "model": "yolov8n.pt",
         "imgsz": 640
       }
@@ -65,7 +76,7 @@
     "split": "every 150th frame (offset 75); GT h<24px = ignore",
     "source": "https://homepages.inf.ed.ac.uk/rbf/CAVIARDATA1/",
     "license": "CAVIAR terms: free for research use with acknowledgement",
-    "manifest": "eval/manifests/caviar_detect.json",
+    "manifest": "eval\\manifests\\caviar_detect.json",
     "manifest_sha256": "f6c3e88a3380f52244a511f90b6c1bc717979d90d4d9e6cabd4bca66177eaf7f",
     "n_items": 487
   },
@@ -76,30 +87,30 @@
     "classes": [
       0
     ],
-    "name": "yolo11s.pt",
-    "sha256": "85a76fe86dd8afe384648546b56a7a78580c7cb7b404fc595f97969322d502d5"
+    "name": "yolo11m.pt",
+    "sha256": "d5ffc1a674953a08e11a8d21e022781b1b23a19b730afc309290bd9fb5305b95"
   },
   "hardware": {
-    "cpu": "12th Gen Intel(R) Core(TM) i5-1245U",
+    "cpu": "AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD",
     "logical_cores": 12,
     "threads_used": 4,
-    "os": "Linux 7.0.0-43-generic",
+    "os": "Windows 11",
     "python": "3.12.16",
-    "device": "cpu",
-    "gpu": null,
-    "ram_gb": 15.8,
-    "torch": "2.15.0+cpu"
+    "device": "cuda:0",
+    "gpu": "NVIDIA GeForce RTX 3060 Ti",
+    "ram_gb": 17.1,
+    "torch": "2.15.0+cu132"
   },
   "git": {
-    "commit": "31c93786f870f23cc3676e793e2cc3ec326b7de5",
-    "branch": "main",
+    "commit": "0ac99f49280d3398adc6e8232b5bd415ff466750",
+    "branch": "remediation-dev-box",
     "dirty": true
   },
   "script": "eval/detect.py",
-  "command": "detect.py",
-  "created_at": "2026-11-14T19:51:09+00:00",
-  "duration_s": 330.1,
-  "peak_rss_mb": 980.7,
+  "command": "detect.py --threads 4",
+  "created_at": "2026-11-16T13:20:04+00:00",
+  "duration_s": 93.6,
+  "peak_rss_mb": 1629.3,
   "notes": [
     "GT boxes shorter than 24px are ignore regions (far-field people a few px tall).",
     "CAVIAR labels only scenario-relevant people; unlabelled real people count as false positives.",

@@ -5,13 +5,15 @@ OmniTrack AI — Processing pipeline.
                                                               │
       ┌───────────────────────────────────────────────────────┤
       │ 1. detect      ──▶ InferenceWorker thread: detect jobs from every camera are batched into
-      │                    one predict([f1, f2, …]); Re-ID and specialist jobs are serialised on
-      │                    the same thread, so models never compete for the CPU/GPU.
+      │                    one predict([f1, f2, …]). On CUDA, Re-ID embedding and the specialists
+      │                    run on two more workers (own CUDA streams) so they never delay detection;
+      │                    on CPU they share the detection thread (priority + starvation guard).
       │ 2. track       ByteTrack + tentative/confirmed/lost lifecycle (one tracker per camera).
       │ 3. Re-ID       quality gate → embed → TrackCoordinator (tracklets, Hungarian, topology).
       │ 4. analytics   zone engine on confirmed tracks only (+ fire / face hooks).
-      │ 5. specialists fire every FIRE_INTERVAL_FRAMES, products every PRODUCT_INTERVAL_S,
-      │                emotion every EMOTION_ANALYTICS_INTERVAL_FRAMES (only with people).
+      │ 5. specialists fire every FIRE_INTERVAL_S, products every PRODUCT_INTERVAL_S,
+      │                faces/emotion every EMOTION_INTERVAL_S (only with people); frames of
+      │                several cameras that are due together run as one batched call.
       │                Their boxes never reach the tracker or people counts.
       └ 6. render      thread pool, only while someone watches the feed or it is recording.
 
@@ -31,6 +33,7 @@ lock-step pipeline.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import json
 import threading
@@ -41,7 +44,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
+from typing import Any, Callable, Deque, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
@@ -70,13 +73,18 @@ REID_REFRESH_S = 10.0         # re-announce an ongoing (camera, global_id) prese
 OVERLAY_TTL_S = 3.0           # specialist boxes stay on the annotated frame this long
 THUMB_H = 160                 # person thumbnail height (px) for Re-ID search results
 THUMB_CAP = 2000              # identities with a thumbnail kept in memory (LRU, ~5 KB each)
-STAGES = ("frame_age", "queue", "detect", "track", "reid", "embed", "analytics", "total", "render", "fire", "product", "emotion")
+STAGES = ("frame_age", "queue", "detect", "track", "reid", "embed", "embed_wait", "analytics", "total", "render",
+          "fire", "product", "emotion")
+SPECIALISTS = ("fire", "product", "emotion")  # per-camera specialist models (emotion = faces + demographics)
 BROADCAST_EVENT_TYPES = {"alert", "crowd_level", "line_cross", "queue_wait", "queue_abandon", "fire"}
 REDIS_TRACK_STREAM = "tracks.events"
 REDIS_ASSIGN_STREAM = "tracks.assignments"
 RING_SLACK_S = 6.0            # evidence ring keeps PRE_S + POST_S + this many seconds
 RECORDER_CODECS = ("avc1", "mp4v")  # H.264 first (browser-playable); mp4v when OpenCV has no H.264 encoder
 DEMOGRAPHICS_STALE_S = 600.0  # forget a track's face readings if its visit never finished
+DETECT_COALESCE_MS = 6.0      # wait this long for the other running cameras' frames to form one detect batch
+DETECT_EXPECT_WINDOW_S = 1.0  # a camera that submitted a frame this recently is expected in the next batch
+CV2_THREADS = 4               # OpenCV threads for letterbox resizes (ultralytics sets 0 on import)
 
 
 def open_video_writer(path: Path, fps: float, size: Tuple[int, int]) -> Tuple[Optional[Any], Optional[str]]:
@@ -153,38 +161,87 @@ class GlobalState:
 
 
 class _Job:
-    __slots__ = ("kind", "payload", "loop", "future", "t_submit")
+    __slots__ = ("kind", "payload", "loop", "future", "t_submit", "group")
 
-    def __init__(self, kind: str, payload: Any, loop: asyncio.AbstractEventLoop, future: asyncio.Future):
+    def __init__(self, kind: str, payload: Any, loop: asyncio.AbstractEventLoop, future: asyncio.Future,
+                 group: Any = None):
         self.kind = kind
         self.payload = payload
         self.loop = loop
         self.future = future
         self.t_submit = time.perf_counter()
+        self.group = group
+
+
+def _group_label(group: Any) -> str:
+    return str(group[0] if isinstance(group, tuple) and group else group)
+
+
+def _cadence_slot(last_slot: float, ts: float, interval_s: float) -> float:
+    """Slot to record for a run started at ``ts``: the next grid point after ``last_slot`` while the
+    cadence is on time (frame jitter does not stretch the interval), else ``ts`` (no catch-up burst
+    after a gap or a busy model). ``interval_s <= 0`` (frame cadence) records ``ts``."""
+    if interval_s <= 0:
+        return ts
+    nxt = last_slot + interval_s
+    return nxt if ts - nxt < interval_s else ts
+
+
+def parse_specialists(value: Any) -> frozenset:
+    """Normalise a specialist selection (comma string or iterable of names) to a frozenset of
+    SPECIALISTS. Empty/None -> empty set. Unknown names raise ``ValueError``."""
+    if value is None:
+        return frozenset()
+    items = value.split(",") if isinstance(value, str) else list(value)
+    names = {str(v).strip().lower() for v in items if str(v).strip()}
+    unknown = sorted(names - set(SPECIALISTS))
+    if unknown:
+        raise ValueError(f"Unknown specialist(s) {unknown}; choose from {list(SPECIALISTS)}")
+    return frozenset(names)
 
 
 class InferenceWorker:
     """Priority queues + one thread. Person detection (priority 0) is batched across
-    cameras; Re-ID embedding (1) and specialist models (2) run one job at a time.
+    cameras; Re-ID embedding (1) and specialist models (2) run one call at a time, except
+    ``run_batched`` jobs: queued jobs that share a ``group`` key (e.g. the fire model on
+    frames of one shape) run as one batched call.
 
-    Strict priority would starve fire/emotion/product whenever detection saturates the
+    On CUDA the pipeline gives person detection a worker of its own and runs embedding and
+    the specialists on two more workers, each thread on its own CUDA stream, so their CPU work
+    and kernels overlap with detection instead of delaying every camera's next frame
+    (measured on the RTX 3060 Ti with one shared worker: each detect waited ~23 ms behind a
+    specialist/embed call, 15 FPS per camera with the GPU 34% busy). On CPU all jobs share
+    one worker: the cores are the limit there.
+
+    Strict priority would starve fire/emotion/product whenever detection saturates a shared
     worker (measured on CPU: zero fire runs in 30 s with two cameras), so a lower-priority
     job that has waited longer than ``STARVE_S[prio]`` is served next. Detection keeps
     most of the worker; every queued specialist still runs within about a second.
+
+    Detect batches: when fewer detect jobs are queued than ``expected_batch`` (cameras that
+    are running), the worker waits up to ``coalesce_ms`` after the oldest one was queued for
+    the others, so cameras a few milliseconds out of phase still share one batch instead of
+    splitting every tick into a batch of 1 and a batch of 3.
     """
 
     PRIO_DETECT, PRIO_EMBED, PRIO_SPECIALIST = 0, 1, 2
     STARVE_S = {1: 0.5, 2: 1.0}
 
-    def __init__(self, detector: PersonDetector, max_batch: int = 8):
+    def __init__(self, detector: Optional[PersonDetector] = None, max_batch: int = 8, name: str = "inference-worker",
+                 coalesce_ms: float = 0.0, cuda_stream: bool = False):
         self.detector = detector
         self.max_batch = max(1, int(max_batch))
+        self.name = str(name)
+        self.coalesce_s = max(0.0, float(coalesce_ms)) / 1000.0
+        self.cuda_stream = bool(cuda_stream)
+        self.expected_batch = 1  # detect jobs worth waiting for (the pipeline sets it to the running cameras)
         self._qs: Dict[int, Deque[_Job]] = {p: deque() for p in (self.PRIO_DETECT, self.PRIO_EMBED, self.PRIO_SPECIALIST)}
         self._cv = threading.Condition()
         self.starved_served = Counter()
         self._thread: Optional[threading.Thread] = None
         self._running = False
         self.batch_sizes: Deque[int] = deque(maxlen=300)
+        self.group_sizes: Dict[str, Deque[int]] = {}
         self.busy_ms: Deque[Tuple[float, float]] = deque(maxlen=600)  # (end time, ms busy)
         self.jobs = Counter()
         self.errors = Counter()
@@ -197,7 +254,7 @@ class InferenceWorker:
         if self.alive:
             return
         self._running = True
-        self._thread = threading.Thread(target=self._loop, name="inference-worker", daemon=True)
+        self._thread = threading.Thread(target=self._loop, name=self.name, daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
@@ -217,15 +274,18 @@ class InferenceWorker:
         with self._cv:
             return sum(len(q) for q in self._qs.values())
 
-    def _submit(self, prio: int, kind: str, payload: Any) -> asyncio.Future:
+    def _submit(self, prio: int, kind: str, payload: Any, group: Any = None) -> asyncio.Future:
         loop = asyncio.get_running_loop()
         fut = loop.create_future()
         if not self.alive:
             fut.set_exception(RuntimeError("inference worker not running"))
             return fut
+        if kind == "detect" and self.detector is None:
+            fut.set_exception(RuntimeError(f"{self.name} has no person detector"))
+            return fut
         prio = prio if prio in self._qs else self.PRIO_SPECIALIST
         with self._cv:
-            self._qs[prio].append(_Job(kind, payload, loop, fut))
+            self._qs[prio].append(_Job(kind, payload, loop, fut, group))
             self._cv.notify()
         return fut
 
@@ -236,6 +296,12 @@ class InferenceWorker:
     async def run(self, fn: Callable, *args, prio: int = 1) -> Tuple[Any, float, float]:
         """Run ``fn(*args)`` on the worker thread: ``(result, queue_wait_ms, run_ms)``."""
         return await self._submit(prio, "call", (fn, args))
+
+    async def run_batched(self, group: Any, fn: Callable[[List[Any]], Sequence[Any]], item: Any,
+                          prio: int = 2) -> Tuple[Any, float, float]:
+        """Queue ``item`` for ``fn(items) -> results`` (one result per item, same order). Jobs with an
+        equal ``group`` that are queued together run as one call: ``(result, queue_wait_ms, batch_ms)``."""
+        return await self._submit(prio, "batch", (fn, item), group=group)
 
     @staticmethod
     def _resolve(job: _Job, result: Any, exc: Optional[BaseException]) -> None:
@@ -252,45 +318,86 @@ class InferenceWorker:
         except RuntimeError:  # event loop already closed
             pass
 
+    def _pop(self, q: Deque[_Job]) -> List[_Job]:
+        """Head of a non-detect queue, plus every queued job of its batch group (up to max_batch)."""
+        first = q.popleft()
+        if first.kind != "batch":
+            return [first]
+        batch: List[_Job] = [first]
+        rest: Deque[_Job] = deque()
+        while q:
+            j = q.popleft()
+            if j.kind == "batch" and j.group == first.group and len(batch) < self.max_batch:
+                batch.append(j)
+            else:
+                rest.append(j)
+        q.extend(rest)
+        return batch
+
     def _next(self) -> Optional[List[_Job]]:
-        """Next unit of work: a detect batch or one call. ``None`` once stopped and drained of the loop."""
+        """Next unit of work: a detect batch, a call or a call group. ``None`` once stopped."""
         with self._cv:
-            while self._running and not any(self._qs.values()):
-                self._cv.wait(timeout=0.5)
-            if not self._running:
-                return None
-            now = time.perf_counter()
-            starved = [
-                (now - q[0].t_submit - self.STARVE_S[p], p)
-                for p, q in self._qs.items() if p in self.STARVE_S and q and now - q[0].t_submit > self.STARVE_S[p]
-            ]
-            if starved:
-                p = max(starved)[1]
-                self.starved_served[p] += 1
-                return [self._qs[p].popleft()]
-            for p in sorted(self._qs):
-                q = self._qs[p]
-                if not q:
-                    continue
-                if p != self.PRIO_DETECT:
-                    return [q.popleft()]
-                batch = []
-                while q and len(batch) < self.max_batch:
-                    batch.append(q.popleft())
-                return batch
-            return []
+            while True:
+                while self._running and not any(self._qs.values()):
+                    self._cv.wait(timeout=0.5)
+                if not self._running:
+                    return None
+                now = time.perf_counter()
+                starved = [
+                    (now - q[0].t_submit - self.STARVE_S[p], p)
+                    for p, q in self._qs.items() if p in self.STARVE_S and q and now - q[0].t_submit > self.STARVE_S[p]
+                ]
+                if starved:
+                    p = max(starved)[1]
+                    self.starved_served[p] += 1
+                    return self._pop(self._qs[p])
+                for p in sorted(self._qs):
+                    q = self._qs[p]
+                    if not q:
+                        continue
+                    if p != self.PRIO_DETECT:
+                        return self._pop(q)
+                    want = min(self.max_batch, max(1, int(self.expected_batch)))
+                    left = self.coalesce_s - (now - q[0].t_submit)
+                    if len(q) < want and left > 0:
+                        self._cv.wait(timeout=left)
+                        break  # re-check: more frames arrived, the worker stopped, or the window closed
+                    batch = []
+                    while q and len(batch) < self.max_batch:
+                        batch.append(q.popleft())
+                    return batch
+                else:
+                    return []
+
+    def _stream_context(self):
+        """This thread's own CUDA stream, so kernels of different workers can overlap."""
+        if not self.cuda_stream:
+            return contextlib.nullcontext()
+        try:
+            import torch
+
+            if torch.cuda.is_available():
+                torch.cuda.synchronize()  # weights were uploaded on the default stream
+                return torch.cuda.stream(torch.cuda.Stream())
+        except Exception as e:  # pragma: no cover - driver specific
+            logger.warning(f"{self.name}: no dedicated CUDA stream ({e}); using the default stream")
+        return contextlib.nullcontext()
 
     def _loop(self) -> None:
-        while True:
-            jobs = self._next()
-            if jobs is None:
-                break
-            if not jobs:
-                continue
-            if jobs[0].kind == "detect":
-                self._run_detect(jobs)
-            else:
-                self._run_call(jobs[0])
+        with self._stream_context():
+            while True:
+                jobs = self._next()
+                if jobs is None:
+                    break
+                if not jobs:
+                    continue
+                kind = jobs[0].kind
+                if kind == "detect":
+                    self._run_detect(jobs)
+                elif kind == "batch":
+                    self._run_group(jobs)
+                else:
+                    self._run_call(jobs[0])
 
     def _run_detect(self, batch: List[_Job]) -> None:
         t0 = time.perf_counter()
@@ -308,6 +415,25 @@ class InferenceWorker:
         for i, j in enumerate(batch):
             wait = (t0 - j.t_submit) * 1000.0
             self._resolve(j, None if exc else (dets[i], wait, ms), exc)
+
+    def _run_group(self, batch: List[_Job]) -> None:
+        fn = batch[0].payload[0]
+        name = _group_label(batch[0].group)
+        t0 = time.perf_counter()
+        try:
+            res = list(fn([j.payload[1] for j in batch]))
+            if len(res) != len(batch):
+                raise RuntimeError(f"{name}: {len(res)} results for {len(batch)} inputs")
+            exc = None
+        except Exception as e:
+            res, exc = None, e
+            self.errors[name] += 1
+        ms = (time.perf_counter() - t0) * 1000.0
+        self.busy_ms.append((time.time(), ms))
+        self.jobs[name] += len(batch)
+        self.group_sizes.setdefault(name, deque(maxlen=300)).append(len(batch))
+        for i, j in enumerate(batch):
+            self._resolve(j, None if exc else (res[i], (t0 - j.t_submit) * 1000.0, ms), exc)
 
     def _run_call(self, job: _Job) -> None:
         fn, args = job.payload
@@ -328,10 +454,15 @@ class InferenceWorker:
         recent = [ms for t, ms in self.busy_ms if now - t <= 10.0]
         bs = list(self.batch_sizes)
         return {
+            "name": self.name,
             "alive": self.alive,
             "queue_depth": self.depth(),
             "max_batch": self.max_batch,
+            "expected_batch": int(self.expected_batch),
+            "coalesce_ms": round(self.coalesce_s * 1000.0, 1),
+            "cuda_stream": self.cuda_stream,
             "avg_detect_batch": round(sum(bs) / len(bs), 2) if bs else None,
+            "avg_group_batch": {k: round(sum(v) / len(v), 2) for k, v in self.group_sizes.items() if v},
             "utilisation_10s": round(min(1.0, sum(recent) / 10_000.0), 3),
             "jobs": dict(self.jobs),
             "starved_served": {str(k): v for k, v in self.starved_served.items()},
@@ -385,13 +516,17 @@ class _Cam:
     # best embedded crop per live track: tid -> (quality score, JPEG); promoted to its global ID
     track_thumbs: Dict[int, Tuple[float, bytes]] = field(default_factory=dict)
     # specialists
+    specialists: frozenset = frozenset()  # selected for this feed: subset of SPECIALISTS
     reid_busy: bool = False  # one embedding batch in flight per camera
     fire_busy: bool = False
     product_busy: bool = False
     emotion_busy: bool = False
     last_fire_frame: int = -(10 ** 9)
+    last_fire_ts: float = float("-inf")     # cadence slot of the last fire run (FIRE_INTERVAL_S grid)
     last_product_ts: float = 0.0
     last_emotion_frame: int = -(10 ** 9)
+    last_emotion_ts: float = float("-inf")  # cadence slot of the last face run (EMOTION_INTERVAL_S grid)
+    detect_ts: float = 0.0                  # wall time this camera last submitted a frame for detection
     fire_boxes: List[Dict[str, Any]] = field(default_factory=list)
     fire_ts: float = 0.0
     fire_active: bool = False
@@ -528,7 +663,9 @@ class ProcessingPipeline:
         self._model_errors: Dict[str, str] = {}
         self._models_loaded = False
         self._load_lock: Optional[asyncio.Lock] = None
-        self._worker: Optional[InferenceWorker] = None
+        self._worker: Optional[InferenceWorker] = None        # person detection (+ everything on CPU)
+        self._embed_worker: Optional[InferenceWorker] = None  # CUDA only: Re-ID embedding
+        self._spec_worker: Optional[InferenceWorker] = None   # CUDA only: fire / product / faces
         self._render_pool = ThreadPoolExecutor(
             max_workers=max(1, int(settings.PIPELINE_RENDER_THREADS)), thread_name_prefix="render"
         )
@@ -617,8 +754,13 @@ class ProcessingPipeline:
     @staticmethod
     def _coordinator_config() -> CoordinatorConfig:
         t_match = float(settings.REID_T_MATCH)
+        t_cross = settings.REID_T_MATCH_CROSS
         return CoordinatorConfig(
             t_match=t_match,
+            t_match_cross=float(t_cross) if t_cross not in (None, "") else None,
+            selfcal=bool(settings.REID_SELFCAL),
+            selfcal_margin=float(settings.REID_SELFCAL_MARGIN),
+            selfcal_min_pairs=int(settings.REID_SELFCAL_MIN_PAIRS),
             t_update=max(float(settings.REID_T_UPDATE), t_match),
             top_k=int(settings.REID_TRACKLET_TOP_K),
             min_crops=int(settings.REID_TRACKLET_MIN_CROPS),
@@ -701,6 +843,14 @@ class ProcessingPipeline:
             import torch
 
             torch.set_num_threads(max(1, int(getattr(settings, "TORCH_THREADS", 0) or torch.get_num_threads())))
+            if self.device.startswith("cuda"):
+                # Fixed input shapes (letterboxed frames, 256x128 Re-ID crops): let cuDNN time its conv
+                # kernels once per shape and keep the fastest. Same model and weights; only the kernel choice.
+                torch.backends.cudnn.benchmark = True
+        except Exception:
+            pass
+        try:
+            cv2.setNumThreads(CV2_THREADS)  # letterbox resizes; ultralytics sets 0 (single thread) on import
         except Exception:
             pass
         try:
@@ -713,6 +863,9 @@ class ProcessingPipeline:
                 export=settings.DETECTOR_EXPORT,
             )
             self._detectors = {self.detector.name: self.detector}
+            if self.device.startswith("cuda"):
+                # benchmark the batch sizes the worker forms (1..max_cameras) now, not mid-stream
+                self.detector.warmup_batches(max(1, self.max_cameras))
             logger.info(f"Person detector: {self.detector.info()}")
         except Exception as e:
             self._model_errors["person"] = str(e)
@@ -763,16 +916,56 @@ class ProcessingPipeline:
                 self._models_loaded = True
                 logger.info(f"Models loaded in {time.perf_counter() - t0:.1f}s on {self.device}")
             if self.detector is not None and (self._worker is None or not self._worker.alive):
-                self._worker = InferenceWorker(self.detector, max_batch=max(1, self.max_cameras))
-                self._worker.start()
+                self._start_workers()
         return self.detector is not None
+
+    def _start_workers(self) -> None:
+        """Detection worker; on CUDA also an embedding and a specialist worker (own threads and streams)."""
+        self._stop_aux_workers()
+        split = self.device.startswith("cuda")
+        n = max(1, self.max_cameras)
+        self._worker = InferenceWorker(self.detector, max_batch=n, name="infer-detect",
+                                       coalesce_ms=DETECT_COALESCE_MS, cuda_stream=split)
+        self._worker.start()
+        if split:
+            self._embed_worker = InferenceWorker(None, max_batch=n, name="infer-embed", cuda_stream=True)
+            self._spec_worker = InferenceWorker(None, max_batch=n, name="infer-specialists", cuda_stream=True)
+            self._embed_worker.start()
+            self._spec_worker.start()
+        logger.info(
+            "Inference workers: " + ", ".join(w.name for w in self._workers())
+            + ("" if split else " (embedding and specialists share the detection thread)")
+        )
+
+    def _stop_aux_workers(self) -> None:
+        for attr in ("_embed_worker", "_spec_worker"):
+            w = getattr(self, attr)
+            if w is not None:
+                w.stop()
+                setattr(self, attr, None)
+
+    def _workers(self) -> List[InferenceWorker]:
+        return [w for w in (self._worker, self._embed_worker, self._spec_worker) if w is not None]
+
+    @property
+    def _embed_w(self) -> InferenceWorker:
+        return self._embed_worker or self._worker
+
+    @property
+    def _spec_w(self) -> InferenceWorker:
+        return self._spec_worker or self._worker
 
     @property
     def _reid_ready(self) -> bool:
         return self.reid is not None and self.reid.is_loaded
 
     # ── cameras ─────────────────────────────────────────────────────
-    def _new_tracker(self, fps: float) -> PersonTracker:
+    TRACKER_MODES = ("bytetrack", "botsort")
+
+    def _new_tracker(self, fps: float, mode: str = "bytetrack") -> PersonTracker:
+        """ByteTrack (default) or BoT-SORT. BoT-SORT runs without camera-motion compensation (CCTV
+        cameras are fixed) and without per-detection Re-ID (it would double the per-frame cost):
+        eval/retail_store.py measured it at +1.4 IDF1 on a crowded store, -0.6 on CAVIAR."""
         return PersonTracker(
             fps=fps,
             track_high_thresh=settings.TRACK_HIGH_THRESH,
@@ -781,6 +974,9 @@ class ProcessingPipeline:
             match_thresh=settings.TRACK_MATCH_THRESH,
             buffer_s=settings.TRACK_BUFFER_S,
             min_hits=settings.TRACK_MIN_HITS,
+            mode=mode,
+            gmc_method=None,
+            with_reid=False,
         )
 
     def add_camera(
@@ -796,19 +992,29 @@ class ProcessingPipeline:
         enable_reid: Optional[bool] = True,
         tracker_mode: str = "bytetrack",
         loop: bool = False,
+        specialists: Optional[Iterable[str]] = None,
     ) -> None:
         """Register (or replace) a camera. ``source`` is an RTSP/HTTP URL, a file path or a webcam index.
 
         ``loop`` (files only): replay from the start at end of file as a new timeline. Off (default):
         the camera stops at end of file and reports ``finished`` in status.
 
-        ``skip_frames``, ``model_path`` and ``tracker_mode`` are accepted for API compatibility:
-        frames are decimated by FPS only, every camera uses the one person detector, and
-        tracking is always ByteTrack.
+        ``specialists``: the specialist models this feed runs, a subset of ``SPECIALISTS``
+        (fire, product, emotion; emotion also drives demographics). ``None`` uses
+        ``DEFAULT_FEED_SPECIALISTS``; an empty selection runs none. Unknown names raise ``ValueError``.
+        A feed without fire never runs the fire model, so it never shows fire boxes or raises fire alerts.
+
+        ``tracker_mode``: "bytetrack" (default, best on CAVIAR) or "botsort" (slightly better in crowded,
+        shelf-occluded stores). ``skip_frames`` and ``model_path`` are accepted for API compatibility:
+        frames are decimated by FPS only and every camera uses the one person detector.
         """
         camera_id = int(camera_id)
+        tracker_mode = (tracker_mode or "bytetrack").strip().lower()
+        if tracker_mode not in self.TRACKER_MODES:
+            raise ValueError(f"tracker must be one of {', '.join(self.TRACKER_MODES)}")
         # SSRF / path-traversal guard for every caller (UnsafeInputError is a ValueError -> 400);
         # done before an existing feed is torn down so a bad replacement leaves it running.
+        selected = parse_specialists(settings.DEFAULT_FEED_SPECIALISTS if specialists is None else specialists)
         source = validate_camera_source(str(source))
         replacing = camera_id in self._cams or self.stream_manager.has_camera(camera_id)
         if not replacing and self.stream_manager.total_count >= self.max_cameras:
@@ -846,8 +1052,9 @@ class ProcessingPipeline:
             fps_target=fps_target,
             enable_reid=bool(enable_reid if enable_reid is not None else True),
             requested_model=requested,
-            tracker=self._new_tracker(fps_target),
+            tracker=self._new_tracker(fps_target, tracker_mode),
             loop=bool(loop),
+            specialists=selected,
         )
         cs.fps_scale = self._mem["scale"]
         self._cams[camera_id] = cs
@@ -857,7 +1064,8 @@ class ProcessingPipeline:
         self._camera_models[camera_id] = (self._detector_model,)
         logger.info(
             f"Camera {camera_id} added: {stream_type} zone={cs.zone} fps={fps_target:g} "
-            f"reid={cs.enable_reid} loop={cs.loop} detector={Path(self._detector_model).name}"
+            f"reid={cs.enable_reid} loop={cs.loop} detector={Path(self._detector_model).name} "
+            f"specialists={sorted(cs.specialists) or 'none'}"
         )
         if self.state == PipelineState.RUNNING:
             self.stream_manager.start_camera(camera_id)
@@ -997,9 +1205,9 @@ class ProcessingPipeline:
             except Exception as e:
                 logger.debug(f"stop: camera {cid} flush failed: {e}")
         await self._flush_events()
-        if self._worker is not None:
-            await asyncio.to_thread(self._worker.stop)
-            self._worker = None
+        if self._workers():
+            await asyncio.to_thread(lambda: [w.stop() for w in self._workers()])
+            self._worker = self._embed_worker = self._spec_worker = None
         if self._bus is not None:
             try:
                 await self._bus.close()
@@ -1098,6 +1306,10 @@ class ProcessingPipeline:
             cs.epoch = pkt.epoch
 
         # 1. detect (batched across cameras on the inference worker)
+        now = time.time()
+        cs.detect_ts = now
+        # cameras that submitted recently will submit again within milliseconds: let the worker wait for them
+        self._worker.expected_batch = sum(1 for c in list(self._cams.values()) if now - c.detect_ts < DETECT_EXPECT_WINDOW_S)
         dets, wait_ms, infer_ms = await self._worker.detect(frame)
         cs.stage("queue", wait_ms)
         cs.stage("detect", infer_ms)
@@ -1250,10 +1462,26 @@ class ProcessingPipeline:
             self._spawn(self._run_embed(cs, ts, [(float(s), tr.track_id) for s, tr in cands], crops))
         return self.coordinator.step(ts)
 
+    def _embed_many(self, crop_lists: List[List[np.ndarray]]) -> List[Optional[np.ndarray]]:
+        """Embeddings for the crop lists of several cameras in one Re-ID call, split back per camera.
+        Runs on an inference worker thread."""
+        sizes = [len(c) for c in crop_lists]
+        embs = self.reid.extract_batch([crop for crops in crop_lists for crop in crops])
+        if embs is None:
+            return [None] * len(crop_lists)
+        out, i = [], 0
+        for n in sizes:
+            out.append(embs[i:i + n])
+            i += n
+        return out
+
     async def _run_embed(self, cs: _Cam, ts: float, cands: List[Tuple[float, int]], crops: List[np.ndarray]) -> None:
         try:
-            embs, _w, ms = await self._worker.run(self.reid.extract_batch, crops, prio=InferenceWorker.PRIO_EMBED)
+            embs, wait_ms, ms = await self._embed_w.run_batched(
+                "embed", self._embed_many, crops, prio=InferenceWorker.PRIO_EMBED
+            )
             cs.stage("embed", ms)
+            cs.stage("embed_wait", wait_ms)
             if self._cams.get(cs.camera_id) is not cs or embs is None:
                 return
             # tracks that ended while the batch ran were already finalised; their crops are dropped
@@ -1307,26 +1535,44 @@ class ProcessingPipeline:
     # ── specialists ─────────────────────────────────────────────────
     def _schedule_specialists(self, cs: _Cam, frame: np.ndarray, ts: float, has_people: bool,
                               track_boxes: Optional[Dict[int, Tuple[float, ...]]] = None) -> None:
-        if self.fire_model is not None and not cs.fire_busy and \
-                cs.frame_number - cs.last_fire_frame >= max(1, int(settings.FIRE_INTERVAL_FRAMES)):
-            cs.fire_busy, cs.last_fire_frame = True, cs.frame_number
-            self._spawn(self._run_fire(cs, frame, ts))
-        if self.product_model is not None and not cs.product_busy and settings.PRODUCT_INTERVAL_S > 0 and \
+        """Specialists selected for this camera (``cs.specialists``), each on its own cadence."""
+        sel = cs.specialists
+        if "fire" in sel and self.fire_model is not None and not cs.fire_busy:
+            fire_s = float(settings.FIRE_INTERVAL_S or 0.0)
+            if fire_s > 0:
+                due = ts - cs.last_fire_ts >= fire_s
+            else:  # deprecated frame cadence
+                due = cs.frame_number - cs.last_fire_frame >= max(1, int(settings.FIRE_INTERVAL_FRAMES))
+            if due:
+                cs.fire_busy, cs.last_fire_frame = True, cs.frame_number
+                cs.last_fire_ts = _cadence_slot(cs.last_fire_ts, ts, fire_s)
+                self._spawn(self._run_fire(cs, frame, ts))
+        if "product" in sel and self.product_model is not None and not cs.product_busy and settings.PRODUCT_INTERVAL_S > 0 and \
                 ts - cs.last_product_ts >= settings.PRODUCT_INTERVAL_S:
             cs.product_busy, cs.last_product_ts = True, ts
             self._spawn(self._run_product(cs, frame, ts))
-        if self.emotion is not None and has_people and not cs.emotion_busy and \
-                cs.frame_number - cs.last_emotion_frame >= max(1, int(settings.EMOTION_ANALYTICS_INTERVAL_FRAMES)):
-            cs.emotion_busy, cs.last_emotion_frame = True, cs.frame_number
-            self._spawn(self._run_emotion(cs, frame, ts, track_boxes or {}))
+        if "emotion" in sel and self.emotion is not None and has_people and not cs.emotion_busy:
+            emo_s = float(settings.EMOTION_INTERVAL_S or 0.0)
+            if emo_s > 0:
+                due = ts - cs.last_emotion_ts >= emo_s
+            else:  # deprecated frame cadence
+                due = cs.frame_number - cs.last_emotion_frame >= max(1, int(settings.EMOTION_ANALYTICS_INTERVAL_FRAMES))
+            if due:
+                cs.emotion_busy, cs.last_emotion_frame = True, cs.frame_number
+                cs.last_emotion_ts = _cadence_slot(cs.last_emotion_ts, ts, emo_s)
+                self._spawn(self._run_emotion(cs, frame, ts, track_boxes or {}))
 
     async def _run_fire(self, cs: _Cam, frame: np.ndarray, ts: float) -> None:
         try:
-            res, _w, ms = await self._worker.run(self.fire_model.predict_batch, [frame], prio=InferenceWorker.PRIO_SPECIALIST)
-            cs.stage("fire", ms)
-            if self._cams.get(cs.camera_id) is not cs:
+            if "fire" not in cs.specialists:  # deselected while queued: never a hit, box or alert
                 return
-            boxes = res[0] if res else []
+            boxes, _w, ms = await self._spec_w.run_batched(
+                ("fire", frame.shape), self.fire_model.predict_batch, frame, prio=InferenceWorker.PRIO_SPECIALIST
+            )
+            cs.stage("fire", ms)
+            if self._cams.get(cs.camera_id) is not cs or "fire" not in cs.specialists:
+                return
+            boxes = boxes or []
             # Overlay only what can count towards an alert: sub-threshold boxes (red signage,
             # warm lighting) would read as fire to an operator although no alert can follow.
             fh, fw = frame.shape[:2]
@@ -1346,9 +1592,11 @@ class ProcessingPipeline:
 
     async def _run_product(self, cs: _Cam, frame: np.ndarray, ts: float) -> None:
         try:
-            res, _w, ms = await self._worker.run(self.product_model.predict_batch, [frame], prio=InferenceWorker.PRIO_SPECIALIST)
+            boxes, _w, ms = await self._spec_w.run_batched(
+                ("product", frame.shape), self.product_model.predict_batch, frame, prio=InferenceWorker.PRIO_SPECIALIST
+            )
             cs.stage("product", ms)
-            cs.product_boxes, cs.product_ts = (res[0] if res else []), ts
+            cs.product_boxes, cs.product_ts = (boxes or []), ts
         except asyncio.CancelledError:
             pass
         except Exception as e:
@@ -1359,35 +1607,49 @@ class ProcessingPipeline:
     def _faces_job(self, frame: np.ndarray, cam: int, zone: str,
                    track_boxes: Dict[int, Tuple[float, ...]]) -> Tuple[List[Dict[str, Any]], List[Tuple[int, Any, Any]]]:
         """Emotion faces, then age/gender for faces that belong to exactly one confirmed track whose
-        visit still wants readings. Runs on the inference worker thread."""
-        faces = self.emotion.analyze_frame(frame, cam, zone) or []
-        readings: List[Tuple[int, Any, Any]] = []
-        if self.demographics is None or not faces or not track_boxes:
-            return faces, readings
-        key = str(cam)
-        owner = match_faces_to_tracks([f["bbox"] for f in faces], track_boxes)
-        picks = [(i, tid) for i, tid in owner.items() if self._demo_visits.wants(key, tid)]
-        if not picks:
-            return faces, readings
-        crops, kept = [], []
-        for i, tid in picks:
-            x1, y1, x2, y2 = (int(v) for v in faces[i]["bbox"])
-            crop = frame[y1:y2, x1:x2]
-            if crop.size:
-                crops.append(crop)
-                kept.append((i, tid))
-        picks = kept
+        visit still wants readings. Runs on an inference worker thread."""
+        return self._faces_batch_job([(frame, cam, zone, track_boxes)])[0]
+
+    def _faces_batch_job(self, items: List[Tuple[np.ndarray, int, str, Dict[int, Tuple[float, ...]]]]
+                         ) -> List[Tuple[List[Dict[str, Any]], List[Tuple[int, Any, Any]]]]:
+        """``_faces_job`` for the frames of several cameras: one face-detector call, one emotion run and
+        one demographics run for all of them; results split back per frame (same order)."""
+        faces_per = self.emotion.analyze_frames(
+            [it[0] for it in items], [it[1] for it in items], [it[2] for it in items]
+        )
+        out: List[Tuple[List[Dict[str, Any]], List[Tuple[int, Any, Any]]]] = [(f or [], []) for f in faces_per]
+        if self.demographics is None:
+            return out
+        crops: List[np.ndarray] = []
+        owners: List[Tuple[int, int]] = []  # (item index, track id) per crop
+        for k, (frame, cam, _zone, track_boxes) in enumerate(items):
+            faces = out[k][0]
+            if not faces or not track_boxes:
+                continue
+            key = str(cam)
+            owner = match_faces_to_tracks([f["bbox"] for f in faces], track_boxes)
+            for i, tid in owner.items():
+                if not self._demo_visits.wants(key, tid):
+                    continue
+                x1, y1, x2, y2 = (int(v) for v in faces[i]["bbox"])
+                crop = frame[y1:y2, x1:x2]
+                if crop.size:
+                    crops.append(crop)
+                    owners.append((k, tid))
+        if not crops:
+            return out
         res = self.demographics.classify(crops)
         if res is not None:
-            for (_i, tid), g, a in zip(picks, res[0], res[1]):
-                readings.append((tid, g, a))
-        return faces, readings
+            for (k, tid), g, a in zip(owners, res[0], res[1]):
+                out[k][1].append((tid, g, a))
+        return out
 
     async def _run_emotion(self, cs: _Cam, frame: np.ndarray, ts: float,
                            track_boxes: Optional[Dict[int, Tuple[float, ...]]] = None) -> None:
         try:
-            res, _w, ms = await self._worker.run(
-                self._faces_job, frame, cs.camera_id, cs.zone, track_boxes or {}, prio=InferenceWorker.PRIO_SPECIALIST
+            res, _w, ms = await self._spec_w.run_batched(
+                ("faces", frame.shape), self._faces_batch_job, (frame, cs.camera_id, cs.zone, track_boxes or {}),
+                prio=InferenceWorker.PRIO_SPECIALIST,
             )
             cs.stage("emotion", ms)
             if self._cams.get(cs.camera_id) is not cs:
@@ -1981,10 +2243,17 @@ class ProcessingPipeline:
         return {
             "person_detector": self.detector.name if self.detector else None,
             "reid": bool(self._reid_ready and cs.enable_reid),
-            "fire": self.fire_model is not None,
-            "product": self.product_model is not None,
-            "emotion": self.emotion is not None,
+            "fire": self.fire_model is not None and "fire" in cs.specialists,
+            "product": self.product_model is not None and "product" in cs.specialists,
+            "emotion": self.emotion is not None and "emotion" in cs.specialists,
+            "specialists": sorted(cs.specialists),
         }
+
+    def fire_camera_ids(self) -> List[int]:
+        """Cameras that run the fire model: fire selected for the feed and the model loaded."""
+        if self.fire_model is None:
+            return []
+        return [c for c, cs in self._cams.items() if "fire" in cs.specialists]
 
     def _models_info(self) -> Dict[str, Any]:
         def spec(m, key):
@@ -2029,6 +2298,7 @@ class ProcessingPipeline:
             "active_tracks": cs.confirmed_now,
             "tracker_buffer_frames": cs.tracker.track_buffer_frames,
             "reid_enabled": cs.enable_reid,
+            "specialists": sorted(cs.specialists),
             "loop": cs.loop,
             "finished": cs.finished,
             "finished_at": cs.finished_at,
@@ -2063,6 +2333,8 @@ class ProcessingPipeline:
             "cameras": cams,
             "models": self._models_info(),
             "inference_worker": self._worker.stats() if self._worker else {"alive": False},
+            "inference_workers": {w.name: w.stats() for w in self._workers()},
+            "fire_cameras": self.fire_camera_ids(),
             "reid": {**self.coordinator.snapshot(), "quality_gate": dict(self._reid_gate)},
             "callbacks": [
                 {"name": getattr(s.fn, "__qualname__", str(s.fn)), "busy_skips": s.busy_skips,
@@ -2098,11 +2370,13 @@ class ProcessingPipeline:
                         "finished": bool(s.finished or (cam_id in self._cams and self._cams[cam_id].finished)),
                         "finished_at": s.finished_at,
                         "loops_completed": s.loops_completed,
+                        "specialists": sorted(self._cams[cam_id].specialists) if cam_id in self._cams else [],
                     }
                     for cam_id, s in stream_stats.items()
                 },
                 "reid_enabled": {c: cs.enable_reid for c, cs in self._cams.items()},
-                "tracker_modes": {c: "bytetrack" for c in self._cams},
+                "specialists": {c: sorted(cs.specialists) for c, cs in self._cams.items()},
+                "tracker_modes": {c: getattr(cs.tracker, "mode", "bytetrack") for c, cs in self._cams.items()},
                 "models": {c: {"paths": [det_name], "mode": "single", "label": det_name} for c in self._cams},
             },
             "ai_modules": {
@@ -2133,6 +2407,7 @@ class ProcessingPipeline:
                     "visits_written": self._demo_written,
                 },
                 "fire": "enabled" if self.fire_model is not None else "disabled",
+                "fire_cameras": self.fire_camera_ids(),
                 "product": "enabled" if self.product_model is not None else "disabled",
                 "shelf": "zones",
                 "checkout": "zones",
@@ -2149,9 +2424,12 @@ class ProcessingPipeline:
                 "target_fps": self.processing_fps,
                 "frame_buffer_size": 1,
                 "default_skip_frames": 0,
-                "fire_interval_frames": settings.FIRE_INTERVAL_FRAMES,
+                "fire_interval_s": settings.FIRE_INTERVAL_S,
+                "fire_interval_frames": settings.FIRE_INTERVAL_FRAMES,  # deprecated: used only when fire_interval_s <= 0
                 "product_interval_s": settings.PRODUCT_INTERVAL_S,
-                "emotion_interval_frames": settings.EMOTION_ANALYTICS_INTERVAL_FRAMES,
+                "emotion_interval_s": settings.EMOTION_INTERVAL_S,
+                "emotion_interval_frames": settings.EMOTION_ANALYTICS_INTERVAL_FRAMES,  # deprecated, as above
+                "default_feed_specialists": sorted(parse_specialists(settings.DEFAULT_FEED_SPECIALISTS)),
                 "callback_hz": CALLBACK_HZ,
                 "callback_timeout_ms": settings.CALLBACK_TIMEOUT_MS,
                 "frame_counts": {c: cs.frames_processed for c, cs in self._cams.items()},

@@ -49,6 +49,10 @@ SEQS = ["EnterExitCrossingPaths1", "OneStopMoveEnter1", "ThreePastShop1", "TwoEn
 PRESETS = {
     "phase1": {"model": "yolo11s.pt", "imgsz": 640, "conf": 0.1},
     "baseline": {"model": "yolov8n.pt", "imgsz": 640, "conf": 0.5},
+    # Shipped GPU detector; tracker A/B (same detections and thresholds, only the association differs)
+    "gpu_bytetrack": {"model": "yolo11m.pt", "imgsz": 960, "conf": 0.1, "tracker": "bytetrack"},
+    "gpu_botsort": {"model": "yolo11m.pt", "imgsz": 960, "conf": 0.1, "tracker": "botsort"},
+    "gpu_botsort_reid": {"model": "yolo11m.pt", "imgsz": 960, "conf": 0.1, "tracker": "botsort", "reid": True},
 }
 CAVIAR_FPS = 25.0
 
@@ -119,19 +123,31 @@ def run_preset(name: str, cfg: dict, manifest: dict, device: str, min_h: float) 
 
     hota, clear, ident = trackeval_modules()
     model = YOLO(str(WEIGHTS_DIR / cfg["model"]))
+    reid = None
+    if cfg.get("reid"):
+        from app.ai.reid import PersonReID  # noqa: PLC0415
+        from app.config import settings  # noqa: PLC0415
+
+        reid = PersonReID(settings.REID_MODEL, weights=settings.REID_WEIGHTS_PATH, device=device)
     per_seq, t_inf, n_frames = {}, 0.0, 0
     for it in manifest["items"]:
         seq, view, step = it["seq"], it["view"], it["step"]
         gt = caviar.load_gt(seq, view)
         fps = CAVIAR_FPS / step
-        tracker = PersonTracker(fps=fps)
+        tracker = PersonTracker(fps=fps, mode=cfg.get("tracker", "bytetrack"), with_reid=bool(cfg.get("reid")))
         wanted = set(range(0, it["frames"], step))
         gt_frames, trk_frames = [], []
         for idx, frame in caviar.iter_frames(caviar.video_path(seq, view), wanted):
             t = time.perf_counter()
             r = model.predict(frame, imgsz=cfg["imgsz"], conf=cfg["conf"], iou=0.6, classes=[0],
                               device=device, verbose=False)[0]
-            out = tracker.update(r.boxes.xyxy.cpu().numpy(), r.boxes.conf.cpu().numpy(), idx / CAVIAR_FPS)
+            xyxy, conf = r.boxes.xyxy.cpu().numpy(), r.boxes.conf.cpu().numpy()
+            feats = None
+            if reid is not None and len(xyxy):
+                h, w = frame.shape[:2]
+                crops = [frame[max(0, int(y1)):min(h, int(y2)), max(0, int(x1)):min(w, int(x2))] for x1, y1, x2, y2 in xyxy]
+                feats = reid.extract_batch([c if c.size else frame[:2, :2] for c in crops])
+            out = tracker.update(xyxy, conf, idx / CAVIAR_FPS, img=frame, feats=feats)
             t_inf += time.perf_counter() - t
             n_frames += 1
             conf_tracks = out.confirmed

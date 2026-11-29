@@ -3,9 +3,10 @@
  * Consumes `/api/stream/camera/{id}/live?token=JWT`.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Maximize2, Minimize2, RotateCw, X } from 'lucide-react';
 import { liveStreamUrl } from '../services/api';
+import { useMjpegImgRef } from '../lib/mjpeg';
 
 export default function CameraStream({
     cameraId,
@@ -26,7 +27,7 @@ export default function CameraStream({
     const [loaded, setLoaded] = useState(false);
     const [error, setError] = useState(false);
     const [url, setUrl] = useState(() => liveStreamUrl(cameraId));
-    const imgRef = useRef(null);
+    const imgRef = useMjpegImgRef(); // frees the stream's connection when the tile goes away
 
     useEffect(() => {
         const nextUrl = liveStreamUrl(cameraId);

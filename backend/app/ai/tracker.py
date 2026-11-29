@@ -34,7 +34,12 @@ try:
     from ultralytics.trackers.byte_tracker import BYTETracker
 
     BYTETRACK_AVAILABLE = True
+    try:
+        from ultralytics.trackers.bot_sort import BOTSORT
+    except Exception:  # pragma: no cover - older ultralytics
+        BOTSORT = None
 except Exception as _e:  # pragma: no cover - ultralytics is a hard requirement in prod
+    BOTSORT = None
     BYTETracker = None
     BYTETRACK_AVAILABLE = False
     logger.error(f"ByteTrack unavailable ({_e}); person tracking is disabled.")
@@ -162,9 +167,26 @@ class PersonTracker:
         buffer_s: float = 3.0,
         min_hits: int = 3,
         fuse_score: bool = True,
+        mode: str = "bytetrack",
+        gmc_method: Optional[str] = "sparseOptFlow",
+        proximity_thresh: float = 0.5,
+        appearance_thresh: float = 0.8,
+        with_reid: bool = False,
     ):
+        """``mode``: "bytetrack" (default) or "botsort" (ultralytics BoT-SORT: camera-motion compensation
+        via ``gmc_method`` and, with ``with_reid``, appearance association on the per-detection features
+        passed to ``update(feats=...)`` - the app's own OSNet embeddings). Thresholds are shared, so an A/B
+        only changes the association method."""
         if not BYTETRACK_AVAILABLE:
             raise RuntimeError("ultralytics ByteTrack is not installed")
+        self.mode = (mode or "bytetrack").lower()
+        if self.mode not in ("bytetrack", "botsort"):
+            raise ValueError(f"unknown tracker mode {mode!r} (bytetrack | botsort)")
+        if self.mode == "botsort" and BOTSORT is None:
+            raise RuntimeError("this ultralytics version has no BoT-SORT")
+        self.with_reid = bool(with_reid) and self.mode == "botsort"
+        self._bot = dict(gmc_method=gmc_method or "none", proximity_thresh=float(proximity_thresh),
+                         appearance_thresh=float(appearance_thresh), with_reid=self.with_reid, model="auto")
         self.min_hits = max(1, int(min_hits))
         self.buffer_s = float(buffer_s)
         self._cfg = dict(
@@ -183,6 +205,10 @@ class PersonTracker:
     # ── construction ──────────────────────────────────────────────
     def _make(self, fps: float):
         args = bytetrack_args(fps, **self._cfg)
+        if self.mode == "botsort":
+            for k, v in self._bot.items():
+                setattr(args, k, v)
+            return BOTSORT(args)
         # Older ultralytics took ``frame_rate`` as a ctor arg and derived the buffer from it.
         if "frame_rate" in inspect.signature(BYTETracker.__init__).parameters:
             return BYTETracker(args, frame_rate=args.frame_rate)
@@ -219,18 +245,28 @@ class PersonTracker:
         return events
 
     # ── per frame ─────────────────────────────────────────────────
-    def update(self, xyxy: np.ndarray, conf: np.ndarray, ts: float) -> TrackerOutput:
+    def update(self, xyxy: np.ndarray, conf: np.ndarray, ts: float,
+               img: Optional[np.ndarray] = None, feats: Optional[np.ndarray] = None) -> TrackerOutput:
         """Advance the tracker by one processed frame.
 
         ``xyxy`` (N, 4) and ``conf`` (N,) are the person detections for this frame
         (all of them, including low-confidence ones for ByteTrack's second stage).
+        BoT-SORT only: ``img`` (BGR frame) drives camera-motion compensation and ``feats`` (N, D)
+        L2-normalised appearance embeddings, one per detection, drive appearance association.
         """
         self._frame += 1
         xyxy = np.asarray(xyxy, dtype=np.float32).reshape(-1, 4)
         conf = np.asarray(conf, dtype=np.float32).reshape(-1)
         n = len(conf)
         det_to_track = np.full(n, -1, dtype=np.int64)
-        rows = self._bt.update(_Dets(xyxy, conf, np.zeros(n, np.float32)))
+        dets = _Dets(xyxy, conf, np.zeros(n, np.float32))
+        if self.mode == "botsort":
+            f = None
+            if self.with_reid and feats is not None:
+                f = np.asarray(feats, dtype=np.float32).reshape(n, -1)
+            rows = self._bt.update(dets, img, f) if f is not None else self._bt.update(dets, img)
+        else:
+            rows = self._bt.update(dets)
         events: List[TrackEvent] = []
         matched: List[Track] = []
         seen: set[int] = set()

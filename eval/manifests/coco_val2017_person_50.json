@@ -1,0 +1,261 @@
+{
+ "dataset": "COCO val2017 images with a non-crowd person (official annotations)",
+ "split": "first 50 qualifying val2017 images",
+ "source": "https://cocodataset.org/ (HF mirror LibreYOLO/coco-val2017-mini500)",
+ "license": "COCO: CC BY 4.0 annotations, Flickr image terms",
+ "items": [
+  {
+   "image_id": 139,
+   "file": "000000000139.jpg",
+   "person_boxes": 2
+  },
+  {
+   "image_id": 785,
+   "file": "000000000785.jpg",
+   "person_boxes": 1
+  },
+  {
+   "image_id": 872,
+   "file": "000000000872.jpg",
+   "person_boxes": 2
+  },
+  {
+   "image_id": 885,
+   "file": "000000000885.jpg",
+   "person_boxes": 8
+  },
+  {
+   "image_id": 1000,
+   "file": "000000001000.jpg",
+   "person_boxes": 12
+  },
+  {
+   "image_id": 1268,
+   "file": "000000001268.jpg",
+   "person_boxes": 4
+  },
+  {
+   "image_id": 1296,
+   "file": "000000001296.jpg",
+   "person_boxes": 2
+  },
+  {
+   "image_id": 1353,
+   "file": "000000001353.jpg",
+   "person_boxes": 6
+  },
+  {
+   "image_id": 1490,
+   "file": "000000001490.jpg",
+   "person_boxes": 1
+  },
+  {
+   "image_id": 1584,
+   "file": "000000001584.jpg",
+   "person_boxes": 11
+  },
+  {
+   "image_id": 1761,
+   "file": "000000001761.jpg",
+   "person_boxes": 5
+  },
+  {
+   "image_id": 2006,
+   "file": "000000002006.jpg",
+   "person_boxes": 3
+  },
+  {
+   "image_id": 2153,
+   "file": "000000002153.jpg",
+   "person_boxes": 4
+  },
+  {
+   "image_id": 2261,
+   "file": "000000002261.jpg",
+   "person_boxes": 1
+  },
+  {
+   "image_id": 2299,
+   "file": "000000002299.jpg",
+   "person_boxes": 13
+  },
+  {
+   "image_id": 2431,
+   "file": "000000002431.jpg",
+   "person_boxes": 2
+  },
+  {
+   "image_id": 2473,
+   "file": "000000002473.jpg",
+   "person_boxes": 4
+  },
+  {
+   "image_id": 2532,
+   "file": "000000002532.jpg",
+   "person_boxes": 1
+  },
+  {
+   "image_id": 2685,
+   "file": "000000002685.jpg",
+   "person_boxes": 6
+  },
+  {
+   "image_id": 3156,
+   "file": "000000003156.jpg",
+   "person_boxes": 1
+  },
+  {
+   "image_id": 3255,
+   "file": "000000003255.jpg",
+   "person_boxes": 6
+  },
+  {
+   "image_id": 3553,
+   "file": "000000003553.jpg",
+   "person_boxes": 1
+  },
+  {
+   "image_id": 3934,
+   "file": "000000003934.jpg",
+   "person_boxes": 7
+  },
+  {
+   "image_id": 4134,
+   "file": "000000004134.jpg",
+   "person_boxes": 13
+  },
+  {
+   "image_id": 4395,
+   "file": "000000004395.jpg",
+   "person_boxes": 1
+  },
+  {
+   "image_id": 4765,
+   "file": "000000004765.jpg",
+   "person_boxes": 1
+  },
+  {
+   "image_id": 5001,
+   "file": "000000005001.jpg",
+   "person_boxes": 13
+  },
+  {
+   "image_id": 5037,
+   "file": "000000005037.jpg",
+   "person_boxes": 7
+  },
+  {
+   "image_id": 5060,
+   "file": "000000005060.jpg",
+   "person_boxes": 1
+  },
+  {
+   "image_id": 5193,
+   "file": "000000005193.jpg",
+   "person_boxes": 6
+  },
+  {
+   "image_id": 5529,
+   "file": "000000005529.jpg",
+   "person_boxes": 1
+  },
+  {
+   "image_id": 5586,
+   "file": "000000005586.jpg",
+   "person_boxes": 13
+  },
+  {
+   "image_id": 6040,
+   "file": "000000006040.jpg",
+   "person_boxes": 9
+  },
+  {
+   "image_id": 6460,
+   "file": "000000006460.jpg",
+   "person_boxes": 1
+  },
+  {
+   "image_id": 6471,
+   "file": "000000006471.jpg",
+   "person_boxes": 10
+  },
+  {
+   "image_id": 6763,
+   "file": "000000006763.jpg",
+   "person_boxes": 3
+  },
+  {
+   "image_id": 6771,
+   "file": "000000006771.jpg",
+   "person_boxes": 8
+  },
+  {
+   "image_id": 6894,
+   "file": "000000006894.jpg",
+   "person_boxes": 1
+  },
+  {
+   "image_id": 6954,
+   "file": "000000006954.jpg",
+   "person_boxes": 5
+  },
+  {
+   "image_id": 7088,
+   "file": "000000007088.jpg",
+   "person_boxes": 1
+  },
+  {
+   "image_id": 7278,
+   "file": "000000007278.jpg",
+   "person_boxes": 1
+  },
+  {
+   "image_id": 7281,
+   "file": "000000007281.jpg",
+   "person_boxes": 10
+  },
+  {
+   "image_id": 7511,
+   "file": "000000007511.jpg",
+   "person_boxes": 13
+  },
+  {
+   "image_id": 7816,
+   "file": "000000007816.jpg",
+   "person_boxes": 10
+  },
+  {
+   "image_id": 7977,
+   "file": "000000007977.jpg",
+   "person_boxes": 5
+  },
+  {
+   "image_id": 8021,
+   "file": "000000008021.jpg",
+   "person_boxes": 3
+  },
+  {
+   "image_id": 8211,
+   "file": "000000008211.jpg",
+   "person_boxes": 2
+  },
+  {
+   "image_id": 8532,
+   "file": "000000008532.jpg",
+   "person_boxes": 1
+  },
+  {
+   "image_id": 8690,
+   "file": "000000008690.jpg",
+   "person_boxes": 4
+  },
+  {
+   "image_id": 8844,
+   "file": "000000008844.jpg",
+   "person_boxes": 3
+  }
+ ],
+ "frozen_at": "2026-11-16T13:34:33+00:00",
+ "n_items": 50,
+ "items_sha256": "a76596827729a7de1f4dba8f119df63f0bbbb05e56746fe1942dc59ee8f62bf4"
+}

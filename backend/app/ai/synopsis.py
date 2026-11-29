@@ -154,7 +154,9 @@ class VideoSynopsis:
         out_path = Path(output_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         tubes_path = out_path.with_suffix(".tubes.jsonl")
-        work = Path(tempfile.mkdtemp(prefix="synopsis_", dir=self.spool_dir or str(out_path.parent)))
+        spool = Path(self.spool_dir) if self.spool_dir else out_path.parent
+        spool.mkdir(parents=True, exist_ok=True)  # mkdtemp does not create missing parents
+        work = Path(tempfile.mkdtemp(prefix="synopsis_", dir=str(spool)))
         try:
             self._progress("background", 0.0)
             background, samples = self._estimate_background(str(video_path), declared_frames, width, height)

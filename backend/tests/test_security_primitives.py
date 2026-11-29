@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import os
 import time
 from datetime import timedelta
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -85,7 +87,8 @@ def test_dict_roundtrip_and_wrong_key(keys, monkeypatch):
 def test_encrypted_files_bound_to_name(keys, tmp_path):
     p = encryption.write_encrypted_file(tmp_path / "face_1.jpg.enc", b"\xff\xd8jpeg")
     assert b"jpeg" not in p.read_bytes()
-    assert (p.stat().st_mode & 0o777) == 0o600
+    if os.name != "nt":  # Windows has no POSIX permission bits; ACLs come from the parent folder
+        assert (p.stat().st_mode & 0o777) == 0o600
     assert encryption.read_encrypted_file(p) == b"\xff\xd8jpeg"
     moved = tmp_path / "face_2.jpg.enc"
     moved.write_bytes(p.read_bytes())
@@ -128,14 +131,20 @@ def video_root(tmp_path):
     (root / "caviar").mkdir(parents=True)
     (root / "caviar" / "clip.mpg").write_bytes(b"x")
     (tmp_path / "secret.mp4").write_bytes(b"x")
-    (root / "link.mp4").symlink_to(tmp_path / "secret.mp4")
+    try:
+        (root / "link.mp4").symlink_to(tmp_path / "secret.mp4")
+    except OSError:  # Windows without Developer Mode / admin cannot create symlinks
+        pass
     return root
 
 
 def test_file_sources_confined_to_video_dirs(video_root, tmp_path):
     ok = validate_camera_source("caviar/clip.mpg", video_roots=[video_root])
-    assert ok.endswith("caviar/clip.mpg")
-    for bad in ("../secret.mp4", str(tmp_path / "secret.mp4"), "link.mp4", "/etc/passwd", "caviar/../../secret.mp4"):
+    assert Path(ok).parts[-2:] == ("caviar", "clip.mpg")
+    bad_sources = ["../secret.mp4", str(tmp_path / "secret.mp4"), "/etc/passwd", "caviar/../../secret.mp4"]
+    if (video_root / "link.mp4").is_symlink():
+        bad_sources.append("link.mp4")
+    for bad in bad_sources:
         with pytest.raises(UnsafeInputError):
             validate_camera_source(bad, video_roots=[video_root])
     with pytest.raises(UnsafeInputError):

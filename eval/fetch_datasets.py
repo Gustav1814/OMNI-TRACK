@@ -3,12 +3,18 @@
     python eval/fetch_datasets.py fer2013      # FER-2013 public test split, 4 shards, ~39 MB
     python eval/fetch_datasets.py market1501   # Market-1501 v15.09.15, ~110 MB
     python eval/fetch_datasets.py dfire        # D-Fire test split, frozen 1-in-3 subset, ~200 MB
+    python eval/fetch_datasets.py caviar       # 26 two-view CAVIAR shopping-centre sequences + GT, ~600 MB
+    python eval/fetch_datasets.py mall         # Mall crowd dataset, ~92 MB
+    python eval/fetch_datasets.py fairface     # FairFace validation parquet, ~63 MB
     python eval/fetch_datasets.py all
 
-Sources are pinned to a Hugging Face revision and every file is sha256-checked.
-The CAVIAR clips and the Mall dataset are already under backend/storage/demo_videos/.
+Hugging Face sources are pinned to a revision and sha256-checked. CAVIAR and Mall come from
+the authors' sites, which publish no checksums: CAVIAR hashes are recorded in its index.json on
+first download, and Mall is size-checked.
 Licences: FER-2013 (ICML 2013 challenge, research use), Market-1501 (research
-only, do not redistribute), D-Fire (CC0 per the authors' GitHub repository).
+only, do not redistribute), D-Fire (CC0 per the authors' GitHub repository), CAVIAR
+(EC Funded CAVIAR project/IST 2001 37540, research use with acknowledgement), Mall
+(research use with citation), FairFace (CC BY 4.0).
 """
 
 from __future__ import annotations
@@ -69,14 +75,16 @@ def fer2013() -> Path:
 def market1501() -> Path:
     root = DATASETS_DIR / "market1501"
     final = root / "Market-1501-v15.09.15"
-    if (final / "query").is_dir() and (final / "bounding_box_test").is_dir():
+    # query + bounding_box_test for eval/reid.py, bounding_box_train for backend/scripts/train_reid.py
+    splits = ("query", "bounding_box_test", "bounding_box_train")
+    if all((final / d).is_dir() for d in splits):
         return final
     archive = download(f"{HF}/{MARKET['repo']}/resolve/{MARKET['revision']}/{MARKET['file']}",
                        root / MARKET["file"], MARKET["sha256"])
-    log("extracting Market-1501 (query + bounding_box_test only)")
+    log(f"extracting Market-1501 ({', '.join(splits)})")
     with tarfile.open(archive, "r:gz") as tf:
         members = [m for m in tf.getmembers()
-                   if m.isfile() and any(f"/{d}/" in f"/{m.name}" for d in ("query", "bounding_box_test"))]
+                   if m.isfile() and any(f"/{d}/" in f"/{m.name}" for d in splits)]
         tf.extractall(root, members=members, filter="data")
     hits = list(root.rglob("query"))
     if hits and hits[0].parent != final:
@@ -126,7 +134,104 @@ def dfire() -> Path:
     return root
 
 
+# --------------------------------------------------------------------------- CAVIAR
+# Second CAVIAR set (Lisbon shopping centre): every sequence was filmed by two synchronised
+# cameras, a corridor view and a shop-front view, each with hand-labelled GT XML.
+# Sequence -> GT file stem (the site names GT as "c<stem>gt.xml" / "f<stem>gt.xml").
+CAVIAR_URL = "https://homepages.inf.ed.ac.uk/rbf/CAVIARDATA2"
+CAVIAR_SEQS = {
+    "EnterExitCrossingPaths1": "eecp1", "EnterExitCrossingPaths2": "eecp2",
+    "OneLeaveShop1": "ols1", "OneLeaveShop2": "ols2",
+    "OneLeaveShopReenter1": "olsr1", "OneLeaveShopReenter2": "olsr2",
+    "OneShopOneWait1": "osow1", "OneShopOneWait2": "osow2",
+    "OneStopEnter1": "ose1", "OneStopEnter2": "ose2",
+    "OneStopMoveEnter1": "osme1", "OneStopMoveEnter2": "osme2",
+    "OneStopMoveNoEnter1": "osmne1", "OneStopMoveNoEnter2": "osmne2",
+    "OneStopNoEnter1": "osne1", "OneStopNoEnter2": "osne2",
+    "ShopAssistant1": "sa1", "ShopAssistant2": "sa2",
+    "ThreePastShop1": "3ps1", "ThreePastShop2": "3ps2",
+    "TwoEnterShop1": "2es1", "TwoEnterShop2": "2es2", "TwoEnterShop3": "2es3",
+    "TwoLeaveShop1": "2ls1", "TwoLeaveShop2": "2ls2",
+    "WalkByShop1": "wbs1",
+}
+# local view name -> (site folder suffix, GT prefix)
+CAVIAR_VIEWS = {"cam1_corridor": ("cor", "c"), "cam2_front": ("front", "f")}
+
+
+def caviar() -> Path:
+    """All 26 two-view CAVIAR shopping-centre sequences, laid out the way eval/caviar.py reads them:
+    demo_videos/caviar/<seq>/<seq>_cam1_corridor.mpg + gt_cam1_corridor.xml (and cam2_front).
+
+    The site publishes no checksums, so the sha256 of every file is recorded in index.json on
+    first download; a later run re-checks against it and refuses a changed file.
+    """
+    from common import BACKEND  # noqa: PLC0415
+
+    root = BACKEND / "storage" / "demo_videos" / "caviar"
+    index_path = root / "index.json"
+    index = json.loads(index_path.read_text()) if index_path.is_file() else {}
+    for seq, stem in CAVIAR_SEQS.items():
+        for view, (suffix, prefix) in CAVIAR_VIEWS.items():
+            site = f"{CAVIAR_URL}/{seq}{suffix}"
+            for url, dest in ((f"{site}/{seq}{suffix}.mpg", root / seq / f"{seq}_{view}.mpg"),
+                              (f"{site}/{prefix}{stem}gt.xml", root / seq / f"gt_{view}.xml")):
+                rel = dest.relative_to(root).as_posix()
+                download(url, dest, index.get(rel))
+                index.setdefault(rel, sha256_file(dest))
+        index_path.write_text(json.dumps(index, indent=1, sort_keys=True))
+        log(f"CAVIAR {seq}: both views ready")
+    log(f"CAVIAR: {len(CAVIAR_SEQS)} sequences in {root}")
+    return root
+
+
+# --------------------------------------------------------------------------- Mall
+MALL = {
+    "url": "https://personal.ie.cuhk.edu.hk/~ccloy/files/datasets/mall_dataset.zip",
+    "size": 91833998,
+}
+
+
+def mall() -> Path:
+    """Mall dataset (Chen et al. BMVC 2012): 2,000 frames, mall_gt.mat, perspective_roi.mat."""
+    import zipfile  # noqa: PLC0415
+
+    from common import BACKEND  # noqa: PLC0415
+
+    root = BACKEND / "storage" / "demo_videos" / "mall"
+    final = root / "mall_dataset"
+    if (final / "mall_gt.mat").is_file() and (final / "frames").is_dir():
+        return final
+    archive = download(MALL["url"], root / "mall_dataset.zip")
+    if archive.stat().st_size != MALL["size"]:
+        raise SystemExit(f"{archive} has an unexpected size; refusing to use it")
+    log(f"Mall zip sha256 {sha256_file(archive)}")
+    with zipfile.ZipFile(archive) as zf:
+        zf.extractall(root)
+    if not (final / "mall_gt.mat").is_file():
+        raise SystemExit(f"mall_gt.mat not found under {final} after extracting")
+    archive.unlink()
+    return final
+
+
+# --------------------------------------------------------------------------- FairFace
+FAIRFACE = {
+    "repo": "HuggingFaceM4/FairFace",
+    "revision": "54d573cdb8b5af490ba8da9da2799628f6e5c496",  # same pin as eval/demographics.py
+    "file": "0.25/validation-00000-of-00001-951dbd63c8724ee1.parquet",
+    "sha256": "d0cfac2888356b3d3fa3d837bc30961d8c860934e4c5df862e8cb87812bfa137",
+}
+
+
+def fairface() -> Path:
+    """FairFace validation split (padding 0.25), the parquet eval/demographics.py pins."""
+    dest = DATASETS_DIR / "fairface" / "validation-0.25.parquet"
+    return download(f"{HF}/{FAIRFACE['repo']}/resolve/{FAIRFACE['revision']}/{FAIRFACE['file']}",
+                    dest, FAIRFACE["sha256"], timeout=300)
+
+
+ALL = ["caviar", "mall", "fairface", "fer2013", "market1501", "dfire"]
+
 if __name__ == "__main__":
     which = sys.argv[1:] or ["all"]
-    for name in (["fer2013", "market1501", "dfire"] if "all" in which else which):
+    for name in (ALL if "all" in which else which):
         print(globals()[name]())

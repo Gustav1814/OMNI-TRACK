@@ -6,28 +6,28 @@
   "status": "measured",
   "primary": {
     "metric": "Rank-1",
-    "value": 0.6992,
+    "value": 0.7007,
     "target": 0.7,
     "op": ">",
     "unit": "ratio",
-    "passed": false
+    "passed": true
   },
   "metrics": {
-    "rank1": 0.6992,
+    "rank1": 0.7007,
     "rank5": 0.8403,
-    "rank10": 0.8839,
+    "rank10": 0.8842,
     "mAP": 0.4328,
     "n_valid_queries": 3368,
     "n_query": 3368,
     "n_gallery": 15913,
-    "ms_per_crop": 179.33
+    "ms_per_crop": 2.21
   },
   "dataset": {
     "name": "Market-1501 (v15.09.15) query / bounding_box_test",
     "split": "standard test protocol: 3,368 query vs 15,913 gallery (junk removed)",
     "source": "https://huggingface.co/datasets/Lekim89/market1501 @ c9782d6d810364cd0d344a6bfe01d459713eeb51",
     "license": "Market-1501: research use only, no redistribution",
-    "manifest": "eval/manifests/market1501_test.json",
+    "manifest": "eval\\manifests\\market1501_test.json",
     "manifest_sha256": "8b36810e50624e26c877e3600acda4ecd65063ed588f0e20ac6a72d034a24380",
     "n_items": 19281
   },
@@ -40,30 +40,30 @@
     "sha256": "8a07e8da38946f7cee37f4561617bf8b6d2fe8f3a4027852893ea092e46d919f"
   },
   "hardware": {
-    "cpu": "12th Gen Intel(R) Core(TM) i5-1245U",
+    "cpu": "AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD",
     "logical_cores": 12,
     "threads_used": 4,
-    "os": "Linux 7.0.0-43-generic",
+    "os": "Windows 11",
     "python": "3.12.16",
-    "device": "cpu",
-    "gpu": null,
-    "ram_gb": 15.8,
-    "torch": "2.15.0+cpu"
+    "device": "cuda:0",
+    "gpu": "NVIDIA GeForce RTX 3060 Ti",
+    "ram_gb": 17.1,
+    "torch": "2.15.0+cu132"
   },
   "git": {
-    "commit": "31c93786f870f23cc3676e793e2cc3ec326b7de5",
-    "branch": "main",
+    "commit": "0ac99f49280d3398adc6e8232b5bd415ff466750",
+    "branch": "remediation-dev-box",
     "dirty": true
   },
   "script": "eval/reid.py",
-  "command": "reid.py --refreeze",
-  "created_at": "2026-11-14T20:53:01+00:00",
-  "duration_s": 3467.4,
-  "peak_rss_mb": 1170.5,
+  "command": "reid.py --threads 4",
+  "created_at": "2026-11-16T13:23:53+00:00",
+  "duration_s": 49.6,
+  "peak_rss_mb": 1309.4,
   "notes": [
     "Cross-domain: weights trained on MSMT17 only, never on Market-1501.",
     "Single query, no re-ranking, no flip augmentation - same features the live pipeline stores.",
     "torchreid model zoo reference for this checkpoint: ~70.1% Rank-1 / ~43.3% mAP (MSMT17 -> Market)."
   ],
-  "passed": false
+  "passed": true
 }

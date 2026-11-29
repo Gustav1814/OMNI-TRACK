@@ -1,0 +1,564 @@
+{
+  "base": "model_weight/yolo11s.pt",
+  "weights": "model_weight/fire-smoke-omnitrack.pt",
+  "epochs": 40,
+  "imgsz": 640,
+  "batch": 16,
+  "data_manifest": {
+    "classes": [
+      "Fire",
+      "Smoke"
+    ],
+    "sources": [
+      {
+        "dataset": "D-Fire train",
+        "file": "data/train-00004-of-00009.parquet",
+        "sha256": "15b799049cb5409a3b40e093bf27e6add6315a311089edddc6bf4668fa02b1ce",
+        "repo": "badsaarow/d-fire",
+        "revision": "27f81e6f7d32fe3b29d366da9573b6150a3d148f"
+      },
+      {
+        "dataset": "D-Fire train",
+        "file": "data/train-00006-of-00009.parquet",
+        "sha256": "72699dc24d01090d011520ad922bf54bd6f9e612985e3808ec94de46b6203eb8",
+        "repo": "badsaarow/d-fire",
+        "revision": "27f81e6f7d32fe3b29d366da9573b6150a3d148f"
+      },
+      {
+        "dataset": "D-Fire train",
+        "file": "data/train-00008-of-00009.parquet",
+        "sha256": "9102a2d563fa20e7bbed1bf3000adc08e53d6801113146e5e6567447e4e75401",
+        "repo": "badsaarow/d-fire",
+        "revision": "27f81e6f7d32fe3b29d366da9573b6150a3d148f"
+      },
+      {
+        "dataset": "SKU-110K train (hard negatives)",
+        "file": "data/train-00000-of-00019.parquet",
+        "sha256": "51e0a903f62ca918b6ee230ab8cfa3957e7f8b0d48ecf45c3f124cd650a01ff1",
+        "repo": "benjamintli/sku110k"
+      }
+    ],
+    "caviar": {
+      "train_sequences": [
+        "EnterExitCrossingPaths1",
+        "OneLeaveShop1",
+        "OneLeaveShopReenter1",
+        "OneShopOneWait1",
+        "OneStopEnter1",
+        "OneStopMoveEnter1",
+        "OneStopMoveNoEnter1",
+        "OneStopNoEnter1",
+        "ShopAssistant1",
+        "ThreePastShop1",
+        "TwoEnterShop1",
+        "TwoEnterShop3",
+        "TwoLeaveShop2"
+      ],
+      "eval_sequences_reserved": [
+        "EnterExitCrossingPaths2",
+        "OneLeaveShop2",
+        "OneLeaveShopReenter2",
+        "OneShopOneWait2",
+        "OneStopEnter2",
+        "OneStopMoveEnter2",
+        "OneStopMoveNoEnter2",
+        "OneStopNoEnter2",
+        "ShopAssistant2",
+        "ThreePastShop2",
+        "TwoEnterShop2",
+        "TwoLeaveShop1",
+        "WalkByShop1"
+      ],
+      "every_n_frames": 50
+    },
+    "counts": {
+      "caviar:train:background": 531,
+      "caviar:val:background": 60,
+      "dfire:train:background": 1667,
+      "dfire:train:positive": 3525,
+      "dfire:val:background": 190,
+      "dfire:val:positive": 357,
+      "sku110k:train:background": 364,
+      "sku110k:val:background": 36
+    }
+  },
+  "val_box_map50": {
+    "all": 0.7475,
+    "Fire": 0.6826,
+    "Smoke": 0.8123
+  },
+  "val_image_level": {
+    "n_images": 643,
+    "n_positive": 357,
+    "threshold": {
+      "t": 0.2,
+      "precision": 0.9828,
+      "recall": 0.958,
+      "fpr": 0.021
+    },
+    "min_precision": 0.9,
+    "curve": [
+      {
+        "t": 0.2,
+        "precision": 0.9828,
+        "recall": 0.958,
+        "fpr": 0.021
+      },
+      {
+        "t": 0.21,
+        "precision": 0.9828,
+        "recall": 0.958,
+        "fpr": 0.021
+      },
+      {
+        "t": 0.22,
+        "precision": 0.9828,
+        "recall": 0.958,
+        "fpr": 0.021
+      },
+      {
+        "t": 0.23,
+        "precision": 0.9855,
+        "recall": 0.9552,
+        "fpr": 0.0175
+      },
+      {
+        "t": 0.24,
+        "precision": 0.9854,
+        "recall": 0.9468,
+        "fpr": 0.0175
+      },
+      {
+        "t": 0.25,
+        "precision": 0.9854,
+        "recall": 0.9468,
+        "fpr": 0.0175
+      },
+      {
+        "t": 0.26,
+        "precision": 0.9853,
+        "recall": 0.9412,
+        "fpr": 0.0175
+      },
+      {
+        "t": 0.27,
+        "precision": 0.9853,
+        "recall": 0.9412,
+        "fpr": 0.0175
+      },
+      {
+        "t": 0.28,
+        "precision": 0.9853,
+        "recall": 0.9356,
+        "fpr": 0.0175
+      },
+      {
+        "t": 0.29,
+        "precision": 0.9881,
+        "recall": 0.93,
+        "fpr": 0.014
+      },
+      {
+        "t": 0.3,
+        "precision": 0.991,
+        "recall": 0.9272,
+        "fpr": 0.0105
+      },
+      {
+        "t": 0.31,
+        "precision": 0.9909,
+        "recall": 0.9188,
+        "fpr": 0.0105
+      },
+      {
+        "t": 0.32,
+        "precision": 0.9909,
+        "recall": 0.916,
+        "fpr": 0.0105
+      },
+      {
+        "t": 0.33,
+        "precision": 0.9909,
+        "recall": 0.9132,
+        "fpr": 0.0105
+      },
+      {
+        "t": 0.34,
+        "precision": 0.9909,
+        "recall": 0.9104,
+        "fpr": 0.0105
+      },
+      {
+        "t": 0.35,
+        "precision": 0.9908,
+        "recall": 0.9048,
+        "fpr": 0.0105
+      },
+      {
+        "t": 0.36,
+        "precision": 0.9908,
+        "recall": 0.902,
+        "fpr": 0.0105
+      },
+      {
+        "t": 0.37,
+        "precision": 0.9907,
+        "recall": 0.8992,
+        "fpr": 0.0105
+      },
+      {
+        "t": 0.38,
+        "precision": 0.9938,
+        "recall": 0.8964,
+        "fpr": 0.007
+      },
+      {
+        "t": 0.39,
+        "precision": 0.9938,
+        "recall": 0.8908,
+        "fpr": 0.007
+      },
+      {
+        "t": 0.4,
+        "precision": 0.9937,
+        "recall": 0.888,
+        "fpr": 0.007
+      },
+      {
+        "t": 0.41,
+        "precision": 0.9937,
+        "recall": 0.8852,
+        "fpr": 0.007
+      },
+      {
+        "t": 0.42,
+        "precision": 0.9937,
+        "recall": 0.8852,
+        "fpr": 0.007
+      },
+      {
+        "t": 0.43,
+        "precision": 0.9937,
+        "recall": 0.8768,
+        "fpr": 0.007
+      },
+      {
+        "t": 0.44,
+        "precision": 0.9968,
+        "recall": 0.8768,
+        "fpr": 0.0035
+      },
+      {
+        "t": 0.45,
+        "precision": 0.9968,
+        "recall": 0.8711,
+        "fpr": 0.0035
+      },
+      {
+        "t": 0.46,
+        "precision": 0.9968,
+        "recall": 0.8711,
+        "fpr": 0.0035
+      },
+      {
+        "t": 0.47,
+        "precision": 0.9968,
+        "recall": 0.8683,
+        "fpr": 0.0035
+      },
+      {
+        "t": 0.48,
+        "precision": 0.9968,
+        "recall": 0.8683,
+        "fpr": 0.0035
+      },
+      {
+        "t": 0.49,
+        "precision": 0.9968,
+        "recall": 0.8627,
+        "fpr": 0.0035
+      },
+      {
+        "t": 0.5,
+        "precision": 1.0,
+        "recall": 0.8627,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.51,
+        "precision": 1.0,
+        "recall": 0.8627,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.52,
+        "precision": 1.0,
+        "recall": 0.8627,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.53,
+        "precision": 1.0,
+        "recall": 0.8599,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.54,
+        "precision": 1.0,
+        "recall": 0.8403,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.55,
+        "precision": 1.0,
+        "recall": 0.8375,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.56,
+        "precision": 1.0,
+        "recall": 0.8347,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.57,
+        "precision": 1.0,
+        "recall": 0.8235,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.58,
+        "precision": 1.0,
+        "recall": 0.8151,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.59,
+        "precision": 1.0,
+        "recall": 0.8011,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.6,
+        "precision": 1.0,
+        "recall": 0.7871,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.61,
+        "precision": 1.0,
+        "recall": 0.7787,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.62,
+        "precision": 1.0,
+        "recall": 0.7731,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.63,
+        "precision": 1.0,
+        "recall": 0.7563,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.64,
+        "precision": 1.0,
+        "recall": 0.7423,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.65,
+        "precision": 1.0,
+        "recall": 0.7367,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.66,
+        "precision": 1.0,
+        "recall": 0.7283,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.67,
+        "precision": 1.0,
+        "recall": 0.6975,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.68,
+        "precision": 1.0,
+        "recall": 0.6779,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.69,
+        "precision": 1.0,
+        "recall": 0.6667,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.7,
+        "precision": 1.0,
+        "recall": 0.6527,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.71,
+        "precision": 1.0,
+        "recall": 0.6218,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.72,
+        "precision": 1.0,
+        "recall": 0.6078,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.73,
+        "precision": 1.0,
+        "recall": 0.5938,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.74,
+        "precision": 1.0,
+        "recall": 0.5686,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.75,
+        "precision": 1.0,
+        "recall": 0.5434,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.76,
+        "precision": 1.0,
+        "recall": 0.5238,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.77,
+        "precision": 1.0,
+        "recall": 0.4846,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.78,
+        "precision": 1.0,
+        "recall": 0.4622,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.79,
+        "precision": 1.0,
+        "recall": 0.4286,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.8,
+        "precision": 1.0,
+        "recall": 0.3978,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.81,
+        "precision": 1.0,
+        "recall": 0.3529,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.82,
+        "precision": 1.0,
+        "recall": 0.3137,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.83,
+        "precision": 1.0,
+        "recall": 0.2717,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.84,
+        "precision": 1.0,
+        "recall": 0.2325,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.85,
+        "precision": 1.0,
+        "recall": 0.1793,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.86,
+        "precision": 1.0,
+        "recall": 0.1232,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.87,
+        "precision": 1.0,
+        "recall": 0.098,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.88,
+        "precision": 1.0,
+        "recall": 0.056,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.89,
+        "precision": 1.0,
+        "recall": 0.0392,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.9,
+        "precision": 1.0,
+        "recall": 0.0196,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.91,
+        "precision": 1.0,
+        "recall": 0.0056,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.92,
+        "precision": null,
+        "recall": 0.0,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.93,
+        "precision": null,
+        "recall": 0.0,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.94,
+        "precision": null,
+        "recall": 0.0,
+        "fpr": 0.0
+      },
+      {
+        "t": 0.95,
+        "precision": null,
+        "recall": 0.0,
+        "fpr": 0.0
+      }
+    ]
+  },
+  "train_minutes": 42.7,
+  "notes": [
+    "Threshold chosen on the validation split only.",
+    "Never trained on: D-Fire test, the CAVIAR eval half (eval/fire.py), any store demo clip."
+  ]
+}

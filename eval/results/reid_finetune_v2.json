@@ -1,0 +1,133 @@
+{
+  "arch": "osnet_ain_x1_0",
+  "init": "model_weight/osnet_ain_x1_0_msmt17.pth",
+  "weights": "model_weight/osnet_ain_x1_0_omnitrack_v2.pth",
+  "train": {
+    "images": 27167,
+    "identities": 940,
+    "caviar_identities": 189,
+    "epochs": 30,
+    "batch": "16x4",
+    "lr": 0.00035,
+    "device": "cuda",
+    "amp": true,
+    "ema": 0.998,
+    "head_warmup_epochs": 1,
+    "caviar_ids_per_batch": 4,
+    "clip_grad": 5.0,
+    "val_sequences": [
+      "OneShopOneWait2",
+      "ShopAssistant2",
+      "TwoLeaveShop2"
+    ],
+    "selected_epoch": 26,
+    "val_history": [
+      {
+        "epoch": 2,
+        "tar_at_1pct_far": 0.5010509999513824,
+        "auc": 0.9356005079271709
+      },
+      {
+        "epoch": 4,
+        "tar_at_1pct_far": 0.5640337807113626,
+        "auc": 0.9445459475818505
+      },
+      {
+        "epoch": 6,
+        "tar_at_1pct_far": 0.5980432811789502,
+        "auc": 0.9550056302538606
+      },
+      {
+        "epoch": 8,
+        "tar_at_1pct_far": 0.6143731035528088,
+        "auc": 0.9599200819558475
+      },
+      {
+        "epoch": 10,
+        "tar_at_1pct_far": 0.6315608850706529,
+        "auc": 0.9638037753872872
+      },
+      {
+        "epoch": 12,
+        "tar_at_1pct_far": 0.6563959424252217,
+        "auc": 0.9676878383148044
+      },
+      {
+        "epoch": 14,
+        "tar_at_1pct_far": 0.6760289075034247,
+        "auc": 0.9711050771039792
+      },
+      {
+        "epoch": 16,
+        "tar_at_1pct_far": 0.6915265095076173,
+        "auc": 0.9731664855932927
+      },
+      {
+        "epoch": 18,
+        "tar_at_1pct_far": 0.6959078208695701,
+        "auc": 0.9741946192762786
+      },
+      {
+        "epoch": 20,
+        "tar_at_1pct_far": 0.7036151538463739,
+        "auc": 0.9747368630884057
+      },
+      {
+        "epoch": 22,
+        "tar_at_1pct_far": 0.7083825468231203,
+        "auc": 0.9754389687827932
+      },
+      {
+        "epoch": 24,
+        "tar_at_1pct_far": 0.7125264894885706,
+        "auc": 0.9759819879494925
+      },
+      {
+        "epoch": 26,
+        "tar_at_1pct_far": 0.7133844486325561,
+        "auc": 0.976159104129117
+      },
+      {
+        "epoch": 28,
+        "tar_at_1pct_far": 0.7120717711422582,
+        "auc": 0.9760937778384324
+      },
+      {
+        "epoch": 30,
+        "tar_at_1pct_far": 0.7095779698970734,
+        "auc": 0.9758647141544059
+      }
+    ]
+  },
+  "before": {},
+  "after": {
+    "caviar_holdout": {
+      "auc": 0.9678927677558793,
+      "thr_at_1pct_far": 0.6672548055648804,
+      "tar_at_1pct_far": 0.6450621172794395,
+      "same_median": 0.7135786414146423,
+      "diff_median": 0.4149724841117859,
+      "pos_pairs": 158732,
+      "neg_pairs": 2710849,
+      "sequences": [
+        "EnterExitCrossingPaths1",
+        "EnterExitCrossingPaths2",
+        "OneLeaveShopReenter1",
+        "OneLeaveShopReenter2",
+        "TwoEnterShop1",
+        "TwoEnterShop2",
+        "TwoEnterShop3"
+      ]
+    },
+    "market1501": {
+      "rank1": 0.9144893111638955,
+      "mAP": 0.7794515178680163,
+      "queries": 3368
+    }
+  },
+  "notes": [
+    "Market-1501 numbers are in-domain after fine-tuning (standard train/test protocol).",
+    "CAVIAR hold-out sequences were never trained on or used for model selection; they are the cross-camera demo clips.",
+    "The checkpoint was selected on the separate CAVIAR validation sequences."
+  ]
+}

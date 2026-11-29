@@ -33,6 +33,21 @@ from loguru import logger
 from app.security.input_safety import redact_source, validate_camera_source
 
 
+DECODE_THREADS = 2  # FFmpeg threads per stream; its default (all cores per stream) oversubscribes the CPU with 4+ cameras
+
+
+def _open_ffmpeg(source: Any) -> cv2.VideoCapture:
+    """FFmpeg capture limited to DECODE_THREADS decoder threads (plain FFmpeg capture when this
+    OpenCV build has no CAP_PROP_N_THREADS)."""
+    n_threads = getattr(cv2, "CAP_PROP_N_THREADS", None)
+    if n_threads is not None:
+        try:
+            return cv2.VideoCapture(source, cv2.CAP_FFMPEG, [int(n_threads), int(DECODE_THREADS)])
+        except Exception:  # pragma: no cover - old OpenCV without the params overload
+            pass
+    return cv2.VideoCapture(source, cv2.CAP_FFMPEG)
+
+
 class StreamType(str, Enum):
     RTSP = "rtsp"
     HTTP = "http"
@@ -162,8 +177,13 @@ class CameraStream:
         try:
             source = self._build_source()
             if self.config.stream_type == StreamType.RTSP:
-                self._cap = cv2.VideoCapture(source, cv2.CAP_FFMPEG)
+                self._cap = _open_ffmpeg(source)
                 self._cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            elif self.config.stream_type in (StreamType.FILE, StreamType.HTTP):
+                self._cap = _open_ffmpeg(source)
+                if not self._cap.isOpened():  # a file only another backend reads: open it as before
+                    self._cap.release()
+                    self._cap = cv2.VideoCapture(source)
             else:
                 self._cap = cv2.VideoCapture(source)
             if not self._cap.isOpened():

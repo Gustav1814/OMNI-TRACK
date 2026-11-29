@@ -7,7 +7,7 @@ Change values by creating .env file in /backend/ (never hardcode secrets!)
 """
 
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -97,6 +97,14 @@ class Settings(BaseSettings):
     # CAVIAR open-set study (osnet_ain_x1_0, 632 tracklets/52 people): at 0.75 returning people get their
     # id back 88% of the time (5% split) while ungated new-person false merges fall 95% -> 18% vs 0.55.
     REID_T_MATCH: float = 0.75                # Min cosine sim for a new tracklet to take an existing identity (Hungarian)
+    # Cross-camera gate: used when the candidate identity has never been seen on the tracklet's camera.
+    # Views of one person from two cameras score lower than two views on one camera, so this pair gets its
+    # own threshold, calibrated on hand-linked cross-view pairs by eval/reid_crossview.py. None = REID_T_MATCH.
+    REID_T_MATCH_CROSS: Optional[float] = None
+    # Per-camera self-calibration from co-visible tracks (any footage, no labels); only ever raises the gate.
+    REID_SELFCAL: bool = True
+    REID_SELFCAL_MARGIN: float = 0.057        # = REID_T_MATCH 0.72 - CAVIAR 1%-FAR threshold 0.663
+    REID_SELFCAL_MIN_PAIRS: int = 50          # co-visible pairs before a camera's gate adapts (~1-2 min of video)
     REID_T_UPDATE: float = 0.85               # Min sim before a finished tracklet is added to its identity as a new view
     REID_SIMILARITY_THRESHOLD: float = 0.75   # Default threshold of the /api/reid/search endpoint (= REID_T_MATCH)
     REID_EMBEDDINGS_PER_ID: int = 8           # Max diverse views (front/back/side) kept per identity
@@ -128,7 +136,10 @@ class Settings(BaseSettings):
     PERSON_IMGSZ_GPU: int = 960
     PERSON_CONF: float = 0.1                  # Low on purpose: ByteTrack's second stage uses the weak boxes
     PERSON_IOU: float = 0.6
-    DETECTOR_EXPORT: str = "auto"             # auto (CPU: openvino>onnx, CUDA: engine) | none | openvino | onnx | engine; falls back to PyTorch
+    # CUDA + PyTorch: letterbox/normalise on the GPU from a pinned upload and call the model directly
+    # (same geometry, NMS and box scaling as ultralytics predict(), which stays the fallback). False = predict().
+    PERSON_GPU_PREPROCESS: bool = True
+    DETECTOR_EXPORT: str = "auto"            # auto (CPU: openvino>onnx, CUDA: engine) | none | openvino | onnx | engine; falls back to PyTorch
     # ByteTrack + track lifecycle
     TRACK_HIGH_THRESH: float = 0.5
     TRACK_LOW_THRESH: float = 0.1
@@ -162,13 +173,20 @@ class Settings(BaseSettings):
     DEFAULT_SKIP_FRAMES: int = 0             # Legacy API field; frames are decimated by PROCESSING_FPS only
     MAX_REID_DETECTIONS_PER_FRAME: int = 8   # Re-ID crops embedded per frame (best quality first)
     AUTO_CAMERA_ROLE_DETECTION: bool = True   # Infer per-camera role and module policy from zone/source/activity
-    EMOTION_ANALYTICS_INTERVAL_FRAMES: int = 12 # Emotion cadence; never runs on empty frames
+    EMOTION_INTERVAL_S: float = 1.0          # Face/emotion/demographics cadence per camera (s); never on empty frames
+    EMOTION_ANALYTICS_INTERVAL_FRAMES: int = 12 # Deprecated: frame cadence, used only when EMOTION_INTERVAL_S <= 0
     CHECKOUT_ZONE_KEYWORDS: str = "checkout,counter,cashier,billing,pos"
     SHELF_ZONE_KEYWORDS: str = "shelf,aisle,rack,product,fridge,cooler"
     ENTRANCE_ZONE_KEYWORDS: str = "entrance,entry,exit,door,gate"
     SAFETY_ZONE_KEYWORDS: str = "kitchen,storage,warehouse,electrical,stockroom"
     CALLBACK_TIMEOUT_MS: int = 750           # Keep slow DB/WS/plugin callbacks off the hot path
-    FIRE_INTERVAL_FRAMES: int = 10           # Fire/smoke model every N processed frames per camera
+    # Fire alerts need 3 hits in the last 5 inferences (analytics/definitions.py), so the earliest
+    # alert comes 2 intervals after the first hit: 1.0 s at 0.5 s, independent of the processed FPS.
+    FIRE_INTERVAL_S: float = 0.5             # Fire/smoke model cadence per camera (s)
+    FIRE_INTERVAL_FRAMES: int = 10           # Deprecated: frame cadence, used only when FIRE_INTERVAL_S <= 0
+    # Specialist models a feed runs when add_camera() gets no selection: comma list of fire, product,
+    # emotion (emotion also drives demographics). Empty = none, so fire never runs on a feed nobody chose it for.
+    DEFAULT_FEED_SPECIALISTS: str = ""
     PRODUCT_MODEL_PATH: str = "general_product_detection.pt"
     PRODUCT_INTERVAL_S: float = 2.0          # Product/shelf model cadence per camera (0 = off)
     PIPELINE_RENDER_THREADS: int = 2         # Annotate + JPEG-encode for viewers off the event loop
@@ -213,6 +231,19 @@ class Settings(BaseSettings):
             if normalized in {"debug", "dev", "development", "on", "true", "1", "yes"}:
                 return True
         return value
+
+    @field_validator("DEFAULT_FEED_SPECIALISTS", mode="before")
+    @classmethod
+    def parse_default_feed_specialists(cls, value):
+        """Normalise to a sorted comma list of fire/product/emotion; unknown names fail at startup."""
+        if value is None:
+            return ""
+        items = value.split(",") if isinstance(value, str) else list(value)
+        names = sorted({str(v).strip().lower() for v in items if str(v).strip()})
+        unknown = [n for n in names if n not in ("fire", "product", "emotion")]
+        if unknown:
+            raise ValueError(f"DEFAULT_FEED_SPECIALISTS: unknown {unknown}; use fire, product, emotion")
+        return ",".join(names)
 
     @model_validator(mode="after")
     def resolve_weight_paths(self):

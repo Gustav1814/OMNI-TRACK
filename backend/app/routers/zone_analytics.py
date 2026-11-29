@@ -498,8 +498,13 @@ def _fire_model_present() -> bool:
 
 
 @fire_router.get("/status")
-async def fire_status(db: AsyncSession = Depends(get_db), _: User = Depends(get_current_user)):
+async def fire_status(request: Request, db: AsyncSession = Depends(get_db), _: User = Depends(get_current_user)):
     cams = _live_cameras()
+    pipeline = getattr(request.app.state, "pipeline", None)
+    if pipeline is not None and hasattr(pipeline, "fire_camera_ids"):
+        # only feeds that run the fire model are watched for fire
+        watched = {str(c) for c in pipeline.fire_camera_ids()}
+        cams = [c for c in cams if str(c.get("camera_id")) in watched]
     per_cam = [{"camera_id": c["camera_id"], **c["fire"]} for c in cams]
     start, _end = _day_bounds()
     today = (await db.execute(select(func.count(FireIncident.id)).where(FireIncident.started_at >= start))).scalar() or 0

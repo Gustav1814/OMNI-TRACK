@@ -31,7 +31,11 @@ def test_detect_jobs_are_batched_across_cameras():
         try:
             # first job occupies the worker; the next three queue up and must run as one batch
             first = asyncio.ensure_future(w.detect(_frame()))
-            await asyncio.sleep(0.01)
+            # wait until the worker is inside the first batch (a fixed sleep races thread start-up)
+            deadline = time.perf_counter() + 2.0
+            while not det.batches and time.perf_counter() < deadline:
+                await asyncio.sleep(0.001)
+            assert det.batches == [1], det.batches
             rest = await asyncio.gather(*(w.detect(_frame()) for _ in range(3)))
             await first
         finally:

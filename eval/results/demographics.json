@@ -1,0 +1,293 @@
+{
+  "schema": 1,
+  "id": "demographics",
+  "title": "Age band and gender",
+  "criterion": "Demographics: report gender accuracy, age-band accuracy (exact and +/-1 band), per-group gaps and CPU latency per face (not in the proposal)",
+  "status": "measured",
+  "primary": {
+    "metric": "Gender accuracy",
+    "value": 0.9439,
+    "target": null,
+    "op": null,
+    "unit": "ratio",
+    "passed": null
+  },
+  "metrics": {
+    "gender_accuracy": 0.9439,
+    "age_exact": 0.6051,
+    "age_within_1": 0.9659,
+    "n_faces": 10954,
+    "per_race_group": {
+      "East Asian": {
+        "n": 1550,
+        "gender_accuracy": 0.9529,
+        "age_exact": 0.6219,
+        "age_within_1": 0.9677
+      },
+      "Indian": {
+        "n": 1516,
+        "gender_accuracy": 0.9565,
+        "age_exact": 0.6062,
+        "age_within_1": 0.9683
+      },
+      "Black": {
+        "n": 1556,
+        "gender_accuracy": 0.8997,
+        "age_exact": 0.5726,
+        "age_within_1": 0.9557
+      },
+      "White": {
+        "n": 2085,
+        "gender_accuracy": 0.942,
+        "age_exact": 0.5971,
+        "age_within_1": 0.9674
+      },
+      "Middle Eastern": {
+        "n": 1209,
+        "gender_accuracy": 0.9653,
+        "age_exact": 0.6187,
+        "age_within_1": 0.9785
+      },
+      "Latino_Hispanic": {
+        "n": 1623,
+        "gender_accuracy": 0.9519,
+        "age_exact": 0.6106,
+        "age_within_1": 0.9636
+      },
+      "Southeast Asian": {
+        "n": 1415,
+        "gender_accuracy": 0.9442,
+        "age_exact": 0.6148,
+        "age_within_1": 0.9625
+      }
+    },
+    "per_true_gender": {
+      "male": {
+        "n": 5792,
+        "gender_accuracy": 0.9441,
+        "age_exact": 0.6084,
+        "age_within_1": 0.9708
+      },
+      "female": {
+        "n": 5162,
+        "gender_accuracy": 0.9436,
+        "age_exact": 0.6013,
+        "age_within_1": 0.9605
+      }
+    },
+    "max_gap_between_race_groups": {
+      "gender_accuracy": 0.0656,
+      "age_exact": 0.0493,
+      "age_within_1": 0.0228
+    },
+    "age_band_recall": {
+      "0-2": 0.7588,
+      "3-9": 0.8319,
+      "10-19": 0.475,
+      "20-29": 0.7309,
+      "30-39": 0.5013,
+      "40-49": 0.4538,
+      "50-59": 0.4962,
+      "60-69": 0.4704,
+      "70+": 0.4068
+    },
+    "age_confusion_matrix": {
+      "rows_true_cols_pred": [
+        "0-2",
+        "3-9",
+        "10-19",
+        "20-29",
+        "30-39",
+        "40-49",
+        "50-59",
+        "60-69",
+        "70+"
+      ],
+      "counts": [
+        [
+          151,
+          43,
+          2,
+          1,
+          1,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          49,
+          1128,
+          153,
+          22,
+          2,
+          1,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          207,
+          561,
+          385,
+          22,
+          4,
+          1,
+          1,
+          0
+        ],
+        [
+          0,
+          11,
+          217,
+          2412,
+          609,
+          42,
+          7,
+          2,
+          0
+        ],
+        [
+          0,
+          7,
+          27,
+          789,
+          1168,
+          313,
+          24,
+          2,
+          0
+        ],
+        [
+          0,
+          2,
+          5,
+          60,
+          449,
+          614,
+          210,
+          12,
+          1
+        ],
+        [
+          0,
+          1,
+          0,
+          4,
+          59,
+          244,
+          395,
+          86,
+          7
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          1,
+          29,
+          115,
+          151,
+          25
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          11,
+          59,
+          48
+        ]
+      ]
+    },
+    "cctv_like_lowres": {
+      "face_width_px": 32,
+      "subset": "every 4th face",
+      "lowres": {
+        "n": 2739,
+        "gender_accuracy": 0.9263,
+        "age_exact": 0.5823,
+        "age_within_1": 0.9518
+      },
+      "native_same_subset": {
+        "n": 2739,
+        "gender_accuracy": 0.9394,
+        "age_exact": 0.6152,
+        "age_within_1": 0.9679
+      }
+    },
+    "latency": {
+      "ms_per_face_batch1": 18.04,
+      "ms_per_face_batched": 17.45,
+      "batch": 32,
+      "faces_timed": 200,
+      "threads": 4
+    },
+    "ms_per_face_eval_pass": 17.47
+  },
+  "dataset": {
+    "name": "FairFace validation split (0.25 padding)",
+    "split": "validation, all 10954 faces; parquet sha256 d0cfac2888356b3d3fa3d837bc30961d8c860934e4c5df862e8cb87812bfa137",
+    "source": "https://huggingface.co/datasets/HuggingFaceM4/FairFace @ 54d573cdb8b5af490ba8da9da2799628f6e5c496 (data/0.25/validation)",
+    "license": "CC BY 4.0 (Karkkainen & Joo, FairFace, WACV 2021)",
+    "manifest": "eval\\manifests\\fairface_val.json",
+    "manifest_sha256": "ddf1ee01f84501583d44a7024b73d3ffcd40bbcb8c9d157db59f9634904de21f",
+    "n_items": 10954
+  },
+  "model": {
+    "input": 224,
+    "preprocessing": "app.ai.demographics.DemographicsClassifier.preprocess",
+    "source": "FairFace res34_fair_align_multi_7_20190809.pt (github.com/joojs/fairface, CC BY 4.0)",
+    "outputs": {
+      "gender": [
+        "male",
+        "female"
+      ],
+      "age": [
+        "0-2",
+        "3-9",
+        "10-19",
+        "20-29",
+        "30-39",
+        "40-49",
+        "50-59",
+        "60-69",
+        "70+"
+      ]
+    },
+    "name": "fairface_res34.onnx",
+    "sha256": "774d07901ac89214251f16fe245dfabbf1d12afa57058d0fe3495c3a55d59ede"
+  },
+  "hardware": {
+    "cpu": "AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD",
+    "logical_cores": 12,
+    "threads_used": 4,
+    "os": "Windows 11",
+    "python": "3.12.16",
+    "device": "cuda",
+    "gpu": null,
+    "ram_gb": 17.1
+  },
+  "git": {
+    "commit": "0ac99f49280d3398adc6e8232b5bd415ff466750",
+    "branch": "remediation-dev-box",
+    "dirty": true
+  },
+  "script": "eval/demographics.py",
+  "command": "demographics.py --threads 4",
+  "created_at": "2026-11-16T13:30:21+00:00",
+  "duration_s": 252.8,
+  "peak_rss_mb": 495.4,
+  "notes": [
+    "FairFace authors trained on the FairFace train split; this validation split is their held-out set, so these numbers are in-distribution and higher than on real CCTV faces.",
+    "Race labels are used only to measure accuracy gaps between groups; the product never predicts race.",
+    "cctv_like_lowres: faces downscaled to 32px wide then upsampled by the shipped preprocessing.",
+    "The product only labels a visit after DEMOGRAPHICS_MIN_FACE_SAMPLES readings and reports 'unknown' gender below 0.6 averaged probability; per-face accuracy here is the raw classifier."
+  ],
+  "passed": null
+}

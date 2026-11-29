@@ -105,14 +105,32 @@ class Topology:
         self.default_max_transit_s = float(default_max_transit_s)
         self.reentry_max_s = float(reentry_max_s)
         self.links: Dict[Tuple[int, int], CameraLink] = {(lk.from_camera, lk.to_camera): lk for lk in links}
+        self._linked: set[int] = {c for lk in links for c in (lk.from_camera, lk.to_camera)}
 
     @property
     def configured(self) -> bool:
         return bool(self.links)
 
+    def governs(self, a: int, b: int) -> bool:
+        """Is the pair described by the topology? Only when BOTH cameras appear in some link.
+
+        A camera with no links at all (e.g. a video a user just added) is unknown, so pairs involving
+        it fall back to the default gating instead of being silently blocked by an unrelated topology.
+        """
+        return a in self._linked and b in self._linked
+
     def overlapping(self, a: int, b: int) -> bool:
+        """May cameras ``a`` and ``b`` see the same person at the same moment?
+
+        A camera never overlaps itself. A linked pair overlaps only if its link says so; a pair the
+        topology does not govern is unknown and treated as possibly overlapping.
+        """
+        if a == b:
+            return False
         lk = self.links.get((a, b)) or self.links.get((b, a))
-        return bool(lk and lk.overlapping)
+        if lk is not None:
+            return bool(lk.overlapping)
+        return not self.governs(a, b)
 
     def allowed(self, from_cam: Optional[int], to_cam: int, dt: float) -> bool:
         """Can an identity last seen on ``from_cam`` appear on ``to_cam`` ``dt`` seconds later?"""
@@ -125,8 +143,8 @@ class Topology:
             if lk.overlapping:
                 return dt <= lk.max_s  # may be simultaneous (dt < 0 when still visible on from_cam)
             return lk.min_s <= dt <= lk.max_s
-        if self.configured:
-            return False
+        if self.governs(from_cam, to_cam):
+            return False  # both cameras are in the topology but not linked: no path between them
         return 0.0 <= dt <= self.default_max_transit_s
 
     def max_window_s(self) -> float:
@@ -168,6 +186,7 @@ class Tracklet:
     last_bbox: Optional[List[float]] = None
     floor: Deque[Tuple[float, float, float]] = field(default_factory=lambda: deque(maxlen=64))  # (ts, X, Y)
     last_confidence: float = 0.0
+    together: Dict[int, int] = field(default_factory=dict)  # other track id -> frames both were confirmed
 
     def add_crop(self, score: float, emb: np.ndarray, ts: float) -> None:
         self.n_embedded += 1
@@ -191,6 +210,21 @@ class Tracklet:
 @dataclass
 class CoordinatorConfig:
     t_match: float = 0.55
+    # Gate for an identity never seen on the tracklet's camera (cross-camera handover). Cross-view
+    # similarities are systematically lower, so it is calibrated separately (eval/reid_crossview.py).
+    # None = use t_match. Updates of the gallery still need t_update, so a cross-camera match never
+    # adds a view unless it is also a strong match.
+    t_match_cross: Optional[float] = None
+    # Per-camera self-calibration (works on any footage, no labels): two tracks confirmed in the same
+    # frames for >= selfcal_together_frames are certainly different people. Once a camera has
+    # selfcal_min_pairs such pairs, its gate becomes max(t_match, q99(those similarities) + selfcal_margin)
+    # - the 1%-false-accept rule REID_T_MATCH was set with on CAVIAR (q99 0.663 + 0.057 = 0.72), applied to
+    # this camera's own footage. It only ever RAISES the gate (people who look alike => stricter).
+    selfcal: bool = True
+    selfcal_margin: float = 0.057
+    selfcal_min_pairs: int = 200
+    selfcal_together_frames: int = 6
+    selfcal_max: float = 0.95
     t_update: float = 0.65
     top_k: int = 5
     min_crops: int = 2
@@ -212,6 +246,61 @@ class CoordinatorConfig:
 class TrackCoordinator:
     """Thread-safe owner of the identity gallery and all global-ID decisions."""
 
+    def match_threshold(self, ident, camera_id: int) -> float:
+        """Similarity gate for giving ``ident`` to a tracklet on ``camera_id``.
+
+        Same camera as any earlier sighting -> t_match (same-view calibration). An identity never seen
+        on this camera -> t_match_cross when configured (cross-view calibration), else t_match.
+        """
+        cams = {int(c) for c in (getattr(ident, "cameras", None) or
+                                 ([ident.last_camera_id] if getattr(ident, "last_camera_id", None) is not None else []))}
+        raise_here = self.camera_threshold(camera_id) - self.cfg.t_match
+        if int(camera_id) in cams or self.cfg.t_match_cross is None and not cams:
+            return self.cfg.t_match + raise_here
+        base = self.cfg.t_match if self.cfg.t_match_cross is None else self.cfg.t_match_cross
+        raise_other = max((self.camera_threshold(c) - self.cfg.t_match for c in cams), default=0.0)
+        return min(self.cfg.selfcal_max, base + max(raise_here, raise_other))
+
+    def camera_threshold(self, camera_id: int) -> float:
+        """Same-camera gate for ``camera_id``: t_match, raised by self-calibration on confusable footage."""
+        if not self.cfg.selfcal:
+            return self.cfg.t_match
+        neg = self._neg.get(int(camera_id))
+        if neg is None or len(neg) < self.cfg.selfcal_min_pairs:
+            return self.cfg.t_match
+        q99 = float(np.quantile(np.fromiter(neg, np.float32), 0.99))
+        return float(min(self.cfg.selfcal_max, max(self.cfg.t_match, q99 + self.cfg.selfcal_margin)))
+
+    def _sample_negatives(self, tracklets: Sequence["Tracklet"]) -> None:
+        """Add similarities of co-visible track pairs (certainly two people) to their camera's buffer."""
+        for tl in tracklets:
+            fa = tl.feature()
+            if fa is None or tl.n_crops < self.cfg.min_crops:
+                continue
+            for other_tid, n in tl.together.items():
+                if n < self.cfg.selfcal_together_frames:
+                    continue
+                pair = (tl.camera_id, min(tl.track_id, other_tid), max(tl.track_id, other_tid))
+                if pair in self._neg_pairs:
+                    continue
+                other = self._tracklets.get((tl.camera_id, other_tid))
+                fb = other.feature() if other is not None and other.n_crops >= self.cfg.min_crops else None
+                if fb is None:
+                    continue
+                if len(self._neg_pairs) > 200_000:  # bounded memory; a repeat sample is harmless
+                    self._neg_pairs.clear()
+                self._neg_pairs.add(pair)
+                self._neg.setdefault(tl.camera_id, deque(maxlen=4000)).append(float(fa @ fb))
+
+    def selfcal_info(self) -> Dict[str, Dict[str, object]]:
+        """Per-camera self-calibration state for the status API."""
+        out = {}
+        for cam, neg in self._neg.items():
+            out[str(cam)] = {"pairs": len(neg), "active": len(neg) >= self.cfg.selfcal_min_pairs,
+                             "q99": round(float(np.quantile(np.fromiter(neg, np.float32), 0.99)), 4) if neg else None,
+                             "threshold": round(self.camera_threshold(cam), 4)}
+        return out
+
     def __init__(self, cfg: Optional[CoordinatorConfig] = None, topology: Optional[Topology] = None):
         self.cfg = cfg or CoordinatorConfig()
         self.gallery = IdentityGallery(max_identities=self.cfg.max_identities, max_views=self.cfg.max_views)
@@ -224,6 +313,8 @@ class TrackCoordinator:
         self._pending_vectors: List[Dict[str, object]] = []
         self._dirty_identities: set[str] = set()
         self._expected: List[Dict[str, object]] = []
+        self._neg: Dict[int, Deque[float]] = {}            # camera -> similarities of co-visible track pairs
+        self._neg_pairs: set[Tuple[int, int, int]] = set()  # (camera, track a, track b) already sampled
         self._lock = threading.RLock()
         self.stats = {"assigned_existing": 0, "created": 0, "fused": 0, "views_added": 0, "updates_rejected": 0, "handoffs": 0}
 
@@ -306,6 +397,14 @@ class TrackCoordinator:
         cam = int(camera_id)
         with self._lock:
             H = self._calib.get(cam)
+            if self.cfg.selfcal and len(tracks) > 1:
+                ids = [int(t[0]) for t in tracks]
+                for tid in ids:
+                    tl0 = self._tracklets.get((cam, tid))
+                    if tl0 is not None:
+                        for other in ids:
+                            if other != tid:
+                                tl0.together[other] = tl0.together.get(other, 0) + 1
             for tid, bbox, conf, foot in tracks:
                 key = (cam, int(tid))
                 tl = self._tracklets.get(key)
@@ -395,6 +494,8 @@ class TrackCoordinator:
         events: List[Dict[str, object]] = []
         with self._lock:
             pending = [tl for key, tl in self._tracklets.items() if self._ready(tl, ts, force=key in forced)]
+            if self.cfg.selfcal and pending:
+                self._sample_negatives(pending)
             if not pending:
                 return events
             active = self._active_gids()
@@ -433,7 +534,7 @@ class TrackCoordinator:
                     ident = self.gallery.get(gid)
                     owner = active.get(gid)
                     for i, tl in enumerate(rest):
-                        if sims[i, j] < self.cfg.t_match:
+                        if sims[i, j] < self.match_threshold(ident, tl.camera_id):
                             continue
                         if owner is not None and owner.last_ts >= tl.first_ts:
                             # Simultaneously visible: only on a declared overlapping pair, never same camera.
@@ -520,6 +621,8 @@ class TrackCoordinator:
                 return events
             if tl.global_id is None and tl.n_crops >= self.cfg.min_crops:
                 events += self.step(ts, force_keys=[key])
+            if self.cfg.selfcal:
+                self._sample_negatives([tl])  # co-visibility counts are complete now
             tl = self._tracklets.pop(key)
             self._last_embed_ts.pop(key, None)
             gid = tl.global_id
@@ -555,6 +658,8 @@ class TrackCoordinator:
         events: List[Dict[str, object]] = []
         for k in keys:
             events += self.on_track_lost(k[0], k[1], ts)
+        with self._lock:  # track ids restart with the camera: forget its sampled pairs (not its statistics)
+            self._neg_pairs = {p for p in self._neg_pairs if p[0] != int(camera_id)}
         return events
 
     def maintain(self, ts: float) -> None:
@@ -647,6 +752,8 @@ class TrackCoordinator:
                 "tracklets": len(self._tracklets),
                 "tracklets_pending": n_pending,
                 "t_match": self.cfg.t_match,
+                "t_match_cross": self.cfg.t_match_cross,
+                "selfcal": self.selfcal_info() if self.cfg.selfcal else "off",
                 "t_update": self.cfg.t_update,
                 "topology_links": len(self.topology.links),
                 "calibrated_cameras": sorted(self._calib),

@@ -1,0 +1,1200 @@
+{
+  "schema": 1,
+  "id": "reid_crossview",
+  "title": "Cross-camera Re-ID",
+  "criterion": "Cross-view handover on CAVIAR (corridor <-> shop front): TAR at the calibrated cross-camera threshold with precision >= 0.9 (plan item 103; not in the proposal)",
+  "status": "measured",
+  "primary": {
+    "metric": "TAR at T_match_cross",
+    "value": 0.1364,
+    "target": null,
+    "op": null,
+    "unit": "ratio",
+    "passed": null
+  },
+  "metrics": {
+    "t_match_cross_recommended": 0.69,
+    "t_chosen_on": "all labelled sequences (in-sample; see leave_one_sequence_out for the honest estimate)",
+    "t_calibration_only": null,
+    "t_all_labelled": 0.69,
+    "at_recommended_all": {
+      "t": 0.69,
+      "queries": 36,
+      "accepted": 5,
+      "correct": 5,
+      "precision": 1.0,
+      "tar": 0.1389
+    },
+    "curve_all": [
+      {
+        "t": 0.3,
+        "queries": 36,
+        "accepted": 36,
+        "correct": 25,
+        "precision": 0.6944,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.31,
+        "queries": 36,
+        "accepted": 36,
+        "correct": 25,
+        "precision": 0.6944,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.32,
+        "queries": 36,
+        "accepted": 36,
+        "correct": 25,
+        "precision": 0.6944,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.33,
+        "queries": 36,
+        "accepted": 36,
+        "correct": 25,
+        "precision": 0.6944,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.34,
+        "queries": 36,
+        "accepted": 36,
+        "correct": 25,
+        "precision": 0.6944,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.35,
+        "queries": 36,
+        "accepted": 36,
+        "correct": 25,
+        "precision": 0.6944,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.36,
+        "queries": 36,
+        "accepted": 36,
+        "correct": 25,
+        "precision": 0.6944,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.37,
+        "queries": 36,
+        "accepted": 36,
+        "correct": 25,
+        "precision": 0.6944,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.38,
+        "queries": 36,
+        "accepted": 36,
+        "correct": 25,
+        "precision": 0.6944,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.39,
+        "queries": 36,
+        "accepted": 36,
+        "correct": 25,
+        "precision": 0.6944,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.4,
+        "queries": 36,
+        "accepted": 36,
+        "correct": 25,
+        "precision": 0.6944,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.41,
+        "queries": 36,
+        "accepted": 36,
+        "correct": 25,
+        "precision": 0.6944,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.42,
+        "queries": 36,
+        "accepted": 35,
+        "correct": 25,
+        "precision": 0.7143,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.43,
+        "queries": 36,
+        "accepted": 35,
+        "correct": 25,
+        "precision": 0.7143,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.44,
+        "queries": 36,
+        "accepted": 35,
+        "correct": 25,
+        "precision": 0.7143,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.45,
+        "queries": 36,
+        "accepted": 35,
+        "correct": 25,
+        "precision": 0.7143,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.46,
+        "queries": 36,
+        "accepted": 35,
+        "correct": 25,
+        "precision": 0.7143,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.47,
+        "queries": 36,
+        "accepted": 35,
+        "correct": 25,
+        "precision": 0.7143,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.48,
+        "queries": 36,
+        "accepted": 35,
+        "correct": 25,
+        "precision": 0.7143,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.49,
+        "queries": 36,
+        "accepted": 35,
+        "correct": 25,
+        "precision": 0.7143,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.5,
+        "queries": 36,
+        "accepted": 35,
+        "correct": 25,
+        "precision": 0.7143,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.51,
+        "queries": 36,
+        "accepted": 35,
+        "correct": 25,
+        "precision": 0.7143,
+        "tar": 0.6944
+      },
+      {
+        "t": 0.52,
+        "queries": 36,
+        "accepted": 34,
+        "correct": 24,
+        "precision": 0.7059,
+        "tar": 0.6667
+      },
+      {
+        "t": 0.53,
+        "queries": 36,
+        "accepted": 33,
+        "correct": 23,
+        "precision": 0.697,
+        "tar": 0.6389
+      },
+      {
+        "t": 0.54,
+        "queries": 36,
+        "accepted": 33,
+        "correct": 23,
+        "precision": 0.697,
+        "tar": 0.6389
+      },
+      {
+        "t": 0.55,
+        "queries": 36,
+        "accepted": 33,
+        "correct": 23,
+        "precision": 0.697,
+        "tar": 0.6389
+      },
+      {
+        "t": 0.56,
+        "queries": 36,
+        "accepted": 31,
+        "correct": 22,
+        "precision": 0.7097,
+        "tar": 0.6111
+      },
+      {
+        "t": 0.57,
+        "queries": 36,
+        "accepted": 30,
+        "correct": 22,
+        "precision": 0.7333,
+        "tar": 0.6111
+      },
+      {
+        "t": 0.58,
+        "queries": 36,
+        "accepted": 28,
+        "correct": 21,
+        "precision": 0.75,
+        "tar": 0.5833
+      },
+      {
+        "t": 0.59,
+        "queries": 36,
+        "accepted": 26,
+        "correct": 19,
+        "precision": 0.7308,
+        "tar": 0.5278
+      },
+      {
+        "t": 0.6,
+        "queries": 36,
+        "accepted": 24,
+        "correct": 19,
+        "precision": 0.7917,
+        "tar": 0.5278
+      },
+      {
+        "t": 0.61,
+        "queries": 36,
+        "accepted": 21,
+        "correct": 17,
+        "precision": 0.8095,
+        "tar": 0.4722
+      },
+      {
+        "t": 0.62,
+        "queries": 36,
+        "accepted": 19,
+        "correct": 15,
+        "precision": 0.7895,
+        "tar": 0.4167
+      },
+      {
+        "t": 0.63,
+        "queries": 36,
+        "accepted": 16,
+        "correct": 12,
+        "precision": 0.75,
+        "tar": 0.3333
+      },
+      {
+        "t": 0.64,
+        "queries": 36,
+        "accepted": 16,
+        "correct": 12,
+        "precision": 0.75,
+        "tar": 0.3333
+      },
+      {
+        "t": 0.65,
+        "queries": 36,
+        "accepted": 16,
+        "correct": 12,
+        "precision": 0.75,
+        "tar": 0.3333
+      },
+      {
+        "t": 0.66,
+        "queries": 36,
+        "accepted": 13,
+        "correct": 9,
+        "precision": 0.6923,
+        "tar": 0.25
+      },
+      {
+        "t": 0.67,
+        "queries": 36,
+        "accepted": 12,
+        "correct": 9,
+        "precision": 0.75,
+        "tar": 0.25
+      },
+      {
+        "t": 0.68,
+        "queries": 36,
+        "accepted": 8,
+        "correct": 7,
+        "precision": 0.875,
+        "tar": 0.1944
+      },
+      {
+        "t": 0.69,
+        "queries": 36,
+        "accepted": 5,
+        "correct": 5,
+        "precision": 1.0,
+        "tar": 0.1389
+      },
+      {
+        "t": 0.7,
+        "queries": 36,
+        "accepted": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "tar": 0.0833
+      },
+      {
+        "t": 0.71,
+        "queries": 36,
+        "accepted": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "tar": 0.0833
+      },
+      {
+        "t": 0.72,
+        "queries": 36,
+        "accepted": 2,
+        "correct": 2,
+        "precision": 1.0,
+        "tar": 0.0556
+      },
+      {
+        "t": 0.73,
+        "queries": 36,
+        "accepted": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "tar": 0.0278
+      },
+      {
+        "t": 0.74,
+        "queries": 36,
+        "accepted": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "tar": 0.0278
+      },
+      {
+        "t": 0.75,
+        "queries": 36,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.76,
+        "queries": 36,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.77,
+        "queries": 36,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.78,
+        "queries": 36,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.79,
+        "queries": 36,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.8,
+        "queries": 36,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.81,
+        "queries": 36,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.82,
+        "queries": 36,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.83,
+        "queries": 36,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.84,
+        "queries": 36,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.85,
+        "queries": 36,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.86,
+        "queries": 36,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.87,
+        "queries": 36,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.88,
+        "queries": 36,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.89,
+        "queries": 36,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.9,
+        "queries": 36,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      }
+    ],
+    "min_precision_target": 0.9,
+    "calibration": {
+      "sequences": [
+        "OneShopOneWait2",
+        "TwoLeaveShop2"
+      ],
+      "queries": 14,
+      "rank1": 0.4286,
+      "pair_auc": 0.6936
+    },
+    "test": {
+      "sequences": [
+        "EnterExitCrossingPaths1",
+        "EnterExitCrossingPaths2",
+        "OneLeaveShopReenter1",
+        "OneLeaveShopReenter2",
+        "TwoEnterShop1"
+      ],
+      "queries": 22,
+      "rank1": 0.8636,
+      "pair_auc": 0.8957,
+      "at_recommended": {
+        "t": 0.69,
+        "queries": 22,
+        "accepted": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "tar": 0.1364
+      },
+      "at_same_view_t_match": {
+        "t": 0.72,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      }
+    },
+    "leave_one_sequence_out": {
+      "queries": 36,
+      "accepted": 11,
+      "correct": 7,
+      "precision": 0.6364,
+      "tar": 0.1944
+    },
+    "per_sequence": {
+      "OneShopOneWait2": {
+        "queries": 10,
+        "rank1": 0.3,
+        "pair_auc": 0.6662,
+        "wrong": [
+          {
+            "dir": "front->corridor",
+            "score": 0.668,
+            "pos_score": 0.496
+          },
+          {
+            "dir": "front->corridor",
+            "score": 0.6,
+            "pos_score": 0.53
+          },
+          {
+            "dir": "front->corridor",
+            "score": 0.681,
+            "pos_score": 0.482
+          },
+          {
+            "dir": "front->corridor",
+            "score": 0.672,
+            "pos_score": 0.602
+          },
+          {
+            "dir": "corridor->front",
+            "score": 0.68,
+            "pos_score": 0.504
+          },
+          {
+            "dir": "corridor->front",
+            "score": 0.577,
+            "pos_score": 0.56
+          },
+          {
+            "dir": "corridor->front",
+            "score": 0.567,
+            "pos_score": 0.512
+          }
+        ]
+      },
+      "TwoLeaveShop2": {
+        "queries": 4,
+        "rank1": 0.75,
+        "pair_auc": 0.6875,
+        "wrong": [
+          {
+            "dir": "front->corridor",
+            "score": 0.599,
+            "pos_score": 0.557
+          }
+        ]
+      },
+      "EnterExitCrossingPaths1": {
+        "queries": 6,
+        "rank1": 0.6667,
+        "pair_auc": 0.7111,
+        "wrong": [
+          {
+            "dir": "front->corridor",
+            "score": 0.552,
+            "pos_score": 0.377
+          },
+          {
+            "dir": "corridor->front",
+            "score": 0.414,
+            "pos_score": 0.298
+          }
+        ]
+      },
+      "EnterExitCrossingPaths2": {
+        "queries": 4,
+        "rank1": 1.0,
+        "pair_auc": 0.9688,
+        "wrong": []
+      },
+      "OneLeaveShopReenter1": {
+        "queries": 4,
+        "rank1": 1.0,
+        "pair_auc": 1.0,
+        "wrong": []
+      },
+      "OneLeaveShopReenter2": {
+        "queries": 4,
+        "rank1": 0.75,
+        "pair_auc": 0.9167,
+        "wrong": [
+          {
+            "dir": "front->corridor",
+            "score": 0.603,
+            "pos_score": 0.587
+          }
+        ]
+      },
+      "TwoEnterShop1": {
+        "queries": 4,
+        "rank1": 1.0,
+        "pair_auc": 1.0,
+        "wrong": []
+      }
+    },
+    "curve_test": [
+      {
+        "t": 0.3,
+        "queries": 22,
+        "accepted": 22,
+        "correct": 19,
+        "precision": 0.8636,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.31,
+        "queries": 22,
+        "accepted": 22,
+        "correct": 19,
+        "precision": 0.8636,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.32,
+        "queries": 22,
+        "accepted": 22,
+        "correct": 19,
+        "precision": 0.8636,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.33,
+        "queries": 22,
+        "accepted": 22,
+        "correct": 19,
+        "precision": 0.8636,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.34,
+        "queries": 22,
+        "accepted": 22,
+        "correct": 19,
+        "precision": 0.8636,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.35,
+        "queries": 22,
+        "accepted": 22,
+        "correct": 19,
+        "precision": 0.8636,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.36,
+        "queries": 22,
+        "accepted": 22,
+        "correct": 19,
+        "precision": 0.8636,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.37,
+        "queries": 22,
+        "accepted": 22,
+        "correct": 19,
+        "precision": 0.8636,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.38,
+        "queries": 22,
+        "accepted": 22,
+        "correct": 19,
+        "precision": 0.8636,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.39,
+        "queries": 22,
+        "accepted": 22,
+        "correct": 19,
+        "precision": 0.8636,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.4,
+        "queries": 22,
+        "accepted": 22,
+        "correct": 19,
+        "precision": 0.8636,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.41,
+        "queries": 22,
+        "accepted": 22,
+        "correct": 19,
+        "precision": 0.8636,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.42,
+        "queries": 22,
+        "accepted": 21,
+        "correct": 19,
+        "precision": 0.9048,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.43,
+        "queries": 22,
+        "accepted": 21,
+        "correct": 19,
+        "precision": 0.9048,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.44,
+        "queries": 22,
+        "accepted": 21,
+        "correct": 19,
+        "precision": 0.9048,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.45,
+        "queries": 22,
+        "accepted": 21,
+        "correct": 19,
+        "precision": 0.9048,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.46,
+        "queries": 22,
+        "accepted": 21,
+        "correct": 19,
+        "precision": 0.9048,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.47,
+        "queries": 22,
+        "accepted": 21,
+        "correct": 19,
+        "precision": 0.9048,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.48,
+        "queries": 22,
+        "accepted": 21,
+        "correct": 19,
+        "precision": 0.9048,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.49,
+        "queries": 22,
+        "accepted": 21,
+        "correct": 19,
+        "precision": 0.9048,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.5,
+        "queries": 22,
+        "accepted": 21,
+        "correct": 19,
+        "precision": 0.9048,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.51,
+        "queries": 22,
+        "accepted": 21,
+        "correct": 19,
+        "precision": 0.9048,
+        "tar": 0.8636
+      },
+      {
+        "t": 0.52,
+        "queries": 22,
+        "accepted": 20,
+        "correct": 18,
+        "precision": 0.9,
+        "tar": 0.8182
+      },
+      {
+        "t": 0.53,
+        "queries": 22,
+        "accepted": 20,
+        "correct": 18,
+        "precision": 0.9,
+        "tar": 0.8182
+      },
+      {
+        "t": 0.54,
+        "queries": 22,
+        "accepted": 20,
+        "correct": 18,
+        "precision": 0.9,
+        "tar": 0.8182
+      },
+      {
+        "t": 0.55,
+        "queries": 22,
+        "accepted": 20,
+        "correct": 18,
+        "precision": 0.9,
+        "tar": 0.8182
+      },
+      {
+        "t": 0.56,
+        "queries": 22,
+        "accepted": 18,
+        "correct": 17,
+        "precision": 0.9444,
+        "tar": 0.7727
+      },
+      {
+        "t": 0.57,
+        "queries": 22,
+        "accepted": 18,
+        "correct": 17,
+        "precision": 0.9444,
+        "tar": 0.7727
+      },
+      {
+        "t": 0.58,
+        "queries": 22,
+        "accepted": 17,
+        "correct": 16,
+        "precision": 0.9412,
+        "tar": 0.7273
+      },
+      {
+        "t": 0.59,
+        "queries": 22,
+        "accepted": 15,
+        "correct": 14,
+        "precision": 0.9333,
+        "tar": 0.6364
+      },
+      {
+        "t": 0.6,
+        "queries": 22,
+        "accepted": 15,
+        "correct": 14,
+        "precision": 0.9333,
+        "tar": 0.6364
+      },
+      {
+        "t": 0.61,
+        "queries": 22,
+        "accepted": 12,
+        "correct": 12,
+        "precision": 1.0,
+        "tar": 0.5455
+      },
+      {
+        "t": 0.62,
+        "queries": 22,
+        "accepted": 10,
+        "correct": 10,
+        "precision": 1.0,
+        "tar": 0.4545
+      },
+      {
+        "t": 0.63,
+        "queries": 22,
+        "accepted": 7,
+        "correct": 7,
+        "precision": 1.0,
+        "tar": 0.3182
+      },
+      {
+        "t": 0.64,
+        "queries": 22,
+        "accepted": 7,
+        "correct": 7,
+        "precision": 1.0,
+        "tar": 0.3182
+      },
+      {
+        "t": 0.65,
+        "queries": 22,
+        "accepted": 7,
+        "correct": 7,
+        "precision": 1.0,
+        "tar": 0.3182
+      },
+      {
+        "t": 0.66,
+        "queries": 22,
+        "accepted": 5,
+        "correct": 5,
+        "precision": 1.0,
+        "tar": 0.2273
+      },
+      {
+        "t": 0.67,
+        "queries": 22,
+        "accepted": 5,
+        "correct": 5,
+        "precision": 1.0,
+        "tar": 0.2273
+      },
+      {
+        "t": 0.68,
+        "queries": 22,
+        "accepted": 4,
+        "correct": 4,
+        "precision": 1.0,
+        "tar": 0.1818
+      },
+      {
+        "t": 0.69,
+        "queries": 22,
+        "accepted": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "tar": 0.1364
+      },
+      {
+        "t": 0.7,
+        "queries": 22,
+        "accepted": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "tar": 0.0455
+      },
+      {
+        "t": 0.71,
+        "queries": 22,
+        "accepted": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "tar": 0.0455
+      },
+      {
+        "t": 0.72,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.73,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.74,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.75,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.76,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.77,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.78,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.79,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.8,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.81,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.82,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.83,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.84,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.85,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.86,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.87,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.88,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.89,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      },
+      {
+        "t": 0.9,
+        "queries": 22,
+        "accepted": 0,
+        "correct": 0,
+        "precision": null,
+        "tar": 0.0
+      }
+    ],
+    "same_view_t_match": 0.72,
+    "views_per_identity_max": 8,
+    "tracklet_top_k": 5
+  },
+  "dataset": {
+    "name": "CAVIAR two-view sequences, hand-linked cross-view identities",
+    "split": "calibration ['OneShopOneWait2', 'TwoLeaveShop2'], test ['EnterExitCrossingPaths1', 'EnterExitCrossingPaths2', 'OneLeaveShopReenter1', 'OneLeaveShopReenter2', 'TwoEnterShop1']",
+    "source": "eval\\annotations\\caviar_crossview.json",
+    "annotations_sha256": "6f9269c8b51aac1256bce11bf1981069588616836165f91009217d5bb8903bb8",
+    "n_queries": 36,
+    "labelled_by": "Claude (Opus 5.5), by eye, 2026-11-16, from contact sheets made with backend/scripts/caviar_crossview_sheets.py"
+  },
+  "model": {
+    "input": "256x128",
+    "score": "best-view cosine",
+    "name": "osnet_ain_x1_0_omnitrack.pth",
+    "sha256": "ebdb63fe26294fe52cf5754da504e359e384d8c4652a7fd5fb761a3f7c6b2a4b"
+  },
+  "hardware": {
+    "cpu": "AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD",
+    "logical_cores": 12,
+    "threads_used": 4,
+    "os": "Windows 11",
+    "python": "3.12.16",
+    "device": "cuda:0",
+    "gpu": "NVIDIA GeForce RTX 3060 Ti",
+    "ram_gb": 17.1,
+    "torch": "2.15.0+cu132"
+  },
+  "git": {
+    "commit": "0ac99f49280d3398adc6e8232b5bd415ff466750",
+    "branch": "remediation-dev-box",
+    "dirty": true
+  },
+  "script": "eval/reid_crossview.py",
+  "command": "reid_crossview.py --threads 4",
+  "created_at": "2026-11-16T16:08:36+00:00",
+  "duration_s": 12.0,
+  "peak_rss_mb": 1205.5,
+  "notes": [
+    "Labels are by eye from contact sheets; ambiguous ids excluded (see the annotation file).",
+    "Precision is per query at its best candidate, as in the coordinator's assignment step."
+  ],
+  "passed": null
+}

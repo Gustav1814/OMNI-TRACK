@@ -5,6 +5,7 @@ import pytest
 
 from app.ai.reid import EMBEDDING_DIM, Identity, IdentityGallery, QualityConfig, box_iou_matrix, crop_quality, l2n
 from app.services.track_coordinator import (
+    CameraLink,
     CoordinatorConfig,
     Topology,
     TrackCoordinator,
@@ -84,7 +85,10 @@ def test_topology_default_and_configured():
     assert t.allowed(1, 2, 30) and t.allowed(2, 1, 30)
     assert not t.allowed(1, 2, 2)  # faster than physically possible
     assert not t.allowed(1, 2, 90)
-    assert not t.allowed(1, 3, 30)  # no link once a topology exists
+    assert t.allowed(1, 3, 30)  # camera 3 is in no link: unknown, default gating (e.g. a video added later)
+    t3 = Topology(parse_links([{"from": 1, "to": 2, "min_s": 5, "max_s": 60},
+                               {"from": 2, "to": 3, "min_s": 5, "max_s": 60}]), 300, 1800)
+    assert not t3.allowed(1, 3, 30)  # both cameras are in the topology but not linked: no path
     t = Topology(parse_links([{"from": 1, "to": 2, "max_s": 60, "overlapping": True}]), 300, 1800)
     assert t.overlapping(2, 1) and t.allowed(1, 2, -5)
     with pytest.raises(ValueError):
@@ -148,10 +152,13 @@ def test_hungarian_resolves_two_people_jointly():
 
 def test_visible_identity_is_never_given_to_a_second_track():
     co = TrackCoordinator(_cfg())
+    # cameras declared NON-overlapping (with no topology at all, cameras may overlap: see
+    # tests/test_reid_selfcal.py::test_unconfigured_cameras_link_the_same_person_simultaneously)
+    co.set_topology([CameraLink(1, 2, 5.0, 120.0, False), CameraLink(2, 1, 5.0, 120.0, False)])
     a = person(3)
     ts = _feed(co, 1, 1, a, 0.0)
     gid = co.step(ts)[0]["global_id"]
-    # same appearance on another camera while track 1 is still visible -> must be a new ID
+    # same appearance on a non-overlapping camera while track 1 is still visible -> must be a new ID
     for k in range(5):
         t = ts + 0.2 * (k + 1)
         co.observe(1, t, [(1, [0, 0, 50, 150], 0.9, (25.0, 150.0))], {})

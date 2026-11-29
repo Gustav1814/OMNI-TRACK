@@ -122,6 +122,20 @@ foreach ($s in $Steps) {
     }
     if ($name -eq "throughput") {
         try { Invoke-RestMethod -Uri "$BackendUrl/api/pipeline/health" -TimeoutSec 5 | Out-Null }
+        catch [System.Net.WebException] {
+            # 401 = the backend is up but needs a login: eval\throughput.py reads $env:OMNITRACK_EVAL_TOKEN
+            $code = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
+            if ($code -ne 401) {
+                Write-Host "[$name] SKIP: no backend at $BackendUrl. Start uvicorn, add 4 file cameras (720p clips), then: .\eval\run_all_pc.ps1 -Only throughput,report_figures" -ForegroundColor Yellow
+                $Summary += [pscustomobject]@{ Step = $name; Result = "skipped: backend not running"; Minutes = 0 }
+                continue
+            }
+            if (-not $env:OMNITRACK_EVAL_TOKEN) {
+                Write-Host "[$name] SKIP: the API needs a login; set `$env:OMNITRACK_EVAL_TOKEN to an access token" -ForegroundColor Yellow
+                $Summary += [pscustomobject]@{ Step = $name; Result = "skipped: no OMNITRACK_EVAL_TOKEN"; Minutes = 0 }
+                continue
+            }
+        }
         catch {
             Write-Host "[$name] SKIP: no backend at $BackendUrl. Start uvicorn, add 4 file cameras (720p clips), then: .\eval\run_all_pc.ps1 -Only throughput,report_figures" -ForegroundColor Yellow
             $Summary += [pscustomobject]@{ Step = $name; Result = "skipped: backend not running"; Minutes = 0 }

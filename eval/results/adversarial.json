@@ -1,0 +1,179 @@
+{
+  "schema": 1,
+  "id": "adversarial",
+  "title": "Adversarial robustness",
+  "criterion": "Report detector robustness under FGSM/PGD (Adversarial Robustness Toolbox)",
+  "status": "measured",
+  "primary": {
+    "metric": "Detection retention (PGD)",
+    "value": 0.0465,
+    "target": null,
+    "op": null,
+    "unit": "ratio",
+    "passed": null
+  },
+  "metrics": {
+    "status": "completed",
+    "model": "yolo11m.pt",
+    "device": "cuda",
+    "imgsz": 640,
+    "art_version": "1.20.1",
+    "estimator": "art.estimators.object_detection.PyTorchYolo(is_ultralytics=True), BN frozen",
+    "metric": "person AP@0.5 (COCO 101-point, crowd ignored)",
+    "params": {
+      "eps": 0.031373,
+      "eps_255": 8.0,
+      "pgd_steps": 10,
+      "pgd_eps_step": 0.007843,
+      "norm": "Linf",
+      "targeted": false
+    },
+    "clean": {
+      "ap50": 0.8257,
+      "recall": 0.9558,
+      "n_gt": 249,
+      "n_det": 1970
+    },
+    "fgsm": {
+      "ap50": 0.535,
+      "recall": 0.743,
+      "n_gt": 249,
+      "n_det": 3293,
+      "drop": {
+        "abs": 0.2907,
+        "rel_pct": 35.21
+      },
+      "linf_255": 8.0
+    },
+    "pgd": {
+      "ap50": 0.0384,
+      "recall": 0.2329,
+      "n_gt": 249,
+      "n_det": 10279,
+      "drop": {
+        "abs": 0.7873,
+        "rel_pct": 95.35
+      },
+      "linf_255": 8.0
+    },
+    "defences": {
+      "jpeg_q75": {
+        "clean": {
+          "ap50": 0.7955,
+          "recall": 0.9398,
+          "n_gt": 249,
+          "n_det": 1900,
+          "drop_vs_clean": {
+            "abs": 0.0302,
+            "rel_pct": 3.66
+          }
+        },
+        "fgsm": {
+          "ap50": 0.6076,
+          "recall": 0.8072,
+          "n_gt": 249,
+          "n_det": 2484,
+          "drop_vs_clean": {
+            "abs": 0.2181,
+            "rel_pct": 26.41
+          }
+        },
+        "pgd": {
+          "ap50": 0.5756,
+          "recall": 0.8112,
+          "n_gt": 249,
+          "n_det": 3090,
+          "drop_vs_clean": {
+            "abs": 0.2501,
+            "rel_pct": 30.29
+          }
+        }
+      },
+      "median_3x3": {
+        "clean": {
+          "ap50": 0.807,
+          "recall": 0.9398,
+          "n_gt": 249,
+          "n_det": 2293,
+          "drop_vs_clean": {
+            "abs": 0.0187,
+            "rel_pct": 2.26
+          }
+        },
+        "fgsm": {
+          "ap50": 0.6237,
+          "recall": 0.8112,
+          "n_gt": 249,
+          "n_det": 3721,
+          "drop_vs_clean": {
+            "abs": 0.202,
+            "rel_pct": 24.46
+          }
+        },
+        "pgd": {
+          "ap50": 0.4025,
+          "recall": 0.7189,
+          "n_gt": 249,
+          "n_det": 8261,
+          "drop_vs_clean": {
+            "abs": 0.4232,
+            "rel_pct": 51.25
+          }
+        }
+      }
+    },
+    "timing": {
+      "attack_seconds": 66.8,
+      "total_seconds": 95.3
+    },
+    "notes": [
+      "Smoke-scale sample; AP over few images has wide confidence intervals.",
+      "Defences are evaluated against non-adaptive attacks (attacker unaware of the defence)."
+    ],
+    "detection_retention_pgd": 0.0465,
+    "detection_retention_fgsm": 0.6479
+  },
+  "dataset": {
+    "name": "COCO val2017 images with a non-crowd person (official annotations)",
+    "split": "first 50 qualifying val2017 images",
+    "source": "https://cocodataset.org/ (HF mirror LibreYOLO/coco-val2017-mini500)",
+    "license": "COCO: CC BY 4.0 annotations, Flickr image terms",
+    "manifest": "eval\\manifests\\coco_val2017_person_50.json",
+    "manifest_sha256": "a76596827729a7de1f4dba8f119df63f0bbbb05e56746fe1942dc59ee8f62bf4",
+    "n_items": 50,
+    "person_boxes": 249
+  },
+  "model": {
+    "imgsz": 640,
+    "eps": 0.031373,
+    "pgd_steps": 10,
+    "name": "yolo11m.pt",
+    "sha256": "d5ffc1a674953a08e11a8d21e022781b1b23a19b730afc309290bd9fb5305b95"
+  },
+  "hardware": {
+    "cpu": "AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD",
+    "logical_cores": 12,
+    "threads_used": 4,
+    "os": "Windows 11",
+    "python": "3.12.16",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 3060 Ti",
+    "ram_gb": 17.1,
+    "torch": "2.15.0+cu132"
+  },
+  "git": {
+    "commit": "0ac99f49280d3398adc6e8232b5bd415ff466750",
+    "branch": "remediation-dev-box",
+    "dirty": true
+  },
+  "script": "eval/adversarial.py",
+  "command": "adversarial.py --images 50 --threads 4",
+  "created_at": "2026-11-16T13:36:22+00:00",
+  "duration_s": 206.5,
+  "peak_rss_mb": 3597.7,
+  "notes": [
+    "Attack and defence code are app.security.adversarial_eval's; this script records its report.",
+    "White-box attacks on the deployed weights (gradients from the detector's own loss)."
+  ],
+  "passed": null
+}

@@ -20,7 +20,7 @@ Model choice / optimisation notes (benchmarked on this repo's CAVIAR clips):
 import threading
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
@@ -36,6 +36,13 @@ _INPUT_SIZE = 224
 _FACE_CONF = 0.4
 _CROP_MARGIN = 0.15
 _FACE_MIN_DET_PX = 12
+
+
+def ort_cuda_provider() -> Tuple[str, Dict[str, str]]:
+    """ONNX Runtime CUDA provider with heuristic cuDNN algorithm choice. The default exhaustive search
+    benchmarks every new input shape (each new face count) and stalled the inference thread ~1 s on
+    the RTX 3060 Ti; the heuristic choice only changes which conv kernel runs, not the model."""
+    return ("CUDAExecutionProvider", {"cudnn_conv_algo_search": "HEURISTIC"})
 
 
 class EmotionRecognizer:
@@ -71,9 +78,9 @@ class EmotionRecognizer:
             opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
             opts.intra_op_num_threads = max(1, int(settings.EMOTION_THREADS))
             opts.inter_op_num_threads = 1
-            providers = ["CPUExecutionProvider"]
+            providers: List[Any] = ["CPUExecutionProvider"]
             if settings.DEVICE in ("auto", "cuda") and "CUDAExecutionProvider" in ort.get_available_providers():
-                providers.insert(0, "CUDAExecutionProvider")  # needs onnxruntime-gpu
+                providers.insert(0, ort_cuda_provider())  # needs onnxruntime-gpu
             self._session = ort.InferenceSession(str(emo_path), opts, providers=providers)
             self._input_name = self._session.get_inputs()[0].name
             self._face_model = YOLO(str(face_path), task="detect")
@@ -93,14 +100,36 @@ class EmotionRecognizer:
         )
         return True
 
+    def _face_imgsz(self, h: int, w: int) -> int:
+        # Smallest detector input that keeps a min_face_px face at >=12 px (detector misses <~10 px).
+        return int(min(640, max(320, -(-_FACE_MIN_DET_PX * max(h, w) // self.min_face_px // 32) * 32)))
+
     def _detect_faces(self, frame: np.ndarray) -> List[List[int]]:
         """Face boxes (x1, y1, x2, y2) large enough to classify, largest first."""
-        h, w = frame.shape[:2]
-        # Smallest detector input that keeps a min_face_px face at >=12 px (detector misses <~10 px).
-        imgsz = int(min(640, max(320, -(-_FACE_MIN_DET_PX * max(h, w) // self.min_face_px // 32) * 32)))
-        with self._face_lock:
-            res = self._face_model.predict(frame, conf=_FACE_CONF, imgsz=imgsz, half=self._face_half, verbose=False)[0]
+        return self._detect_faces_batch([frame])[0]
+
+    def _detect_faces_batch(self, frames: Sequence[np.ndarray]) -> List[List[List[int]]]:
+        """``_detect_faces`` for several frames: one detector call per frame shape (same input size
+        and letterbox as one frame at a time), results in input order."""
+        out: List[List[List[int]]] = [[] for _ in frames]
+        by_shape: Dict[Tuple[int, ...], List[int]] = defaultdict(list)
+        for i, f in enumerate(frames):
+            by_shape[tuple(f.shape)].append(i)
+        for shape, idx in by_shape.items():
+            h, w = shape[:2]
+            with self._face_lock:
+                results = self._face_model.predict(
+                    [frames[i] for i in idx], conf=_FACE_CONF, imgsz=self._face_imgsz(h, w),
+                    half=self._face_half, verbose=False,
+                )
+            for i, res in zip(idx, results):
+                out[i] = self._face_boxes(res, h, w)
+        return out
+
+    def _face_boxes(self, res: Any, h: int, w: int) -> List[List[int]]:
         boxes = []
+        if res.boxes is None:
+            return boxes
         for x1, y1, x2, y2 in res.boxes.xyxy.cpu().numpy():
             bw, bh = x2 - x1, y2 - y1
             if min(bw, bh) < self.min_face_px:
@@ -135,27 +164,41 @@ class EmotionRecognizer:
         """Detect faces and classify their emotion. [] when unavailable or no usable faces."""
         if not self.available or frame is None or frame.ndim != 3:
             return []
+        return self.analyze_frames([frame], [camera_id], [zone])[0]
 
-        boxes = self._detect_faces(frame)
-        crops = [frame[y1:y2, x1:x2] for x1, y1, x2, y2 in boxes]
+    def analyze_frames(
+        self, frames: Sequence[np.ndarray], camera_ids: Sequence[int], zones: Sequence[Optional[str]]
+    ) -> List[List[Dict[str, Any]]]:
+        """``analyze_frame`` for the frames of several cameras: batched face detection and one emotion
+        run over every face crop. Per-face results are the same as frame by frame."""
+        out: List[List[Dict[str, Any]]] = [[] for _ in frames]
+        if not self.available:
+            return out
+        ok = [i for i, f in enumerate(frames) if f is not None and getattr(f, "ndim", 0) == 3]
+        if not ok:
+            return out
+        boxes_per = self._detect_faces_batch([frames[i] for i in ok])
+        crops, owners = [], []  # owners: (frame index, box)
+        for i, boxes in zip(ok, boxes_per):
+            for x1, y1, x2, y2 in boxes:
+                crops.append(frames[i][y1:y2, x1:x2])
+                owners.append((i, [x1, y1, x2, y2]))
         probs = self.classify_faces(crops)
         if probs is None:
-            return []
-
-        results: List[Dict[str, Any]] = []
-        for box, p in zip(boxes, probs):
+            return out
+        for (i, box), p in zip(owners, probs):
             k = int(p.argmax())
             result = {
                 "dominant_emotion": _MODEL_LABELS[k],
                 "confidence": round(float(p[k]), 3),
                 "all_emotions": {lbl: round(float(v), 3) for lbl, v in zip(_MODEL_LABELS, p)},
                 "bbox": box,
-                "camera_id": camera_id,
-                "zone": zone,
+                "camera_id": camera_ids[i],
+                "zone": zones[i],
             }
-            results.append(result)
-            self._remember_zone_sample(zone, result)
-        return results
+            out[i].append(result)
+            self._remember_zone_sample(zones[i], result)
+        return out
 
     def analyze_frame_summary(
         self,

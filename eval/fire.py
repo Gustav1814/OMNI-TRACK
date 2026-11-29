@@ -11,14 +11,18 @@ class map, imgsz 640 as in the pipeline):
    label has any box. Precision, recall and FPR (on the negative images) are
    reported at the shipped confidence (FireDetector default 0.4) - the primary
    number - and at 0.5 / 0.6 for reference. Box-level AP@0.5 per class too.
-2. CAVIAR shopping-centre clips (no fire anywhere = pure negatives), scanned at
-   the pipeline's fire cadence (every FIRE_ACTIVE_INTERVAL_FRAMES frames):
-   false alarms per hour for the instant rule (any box -> alert, what the app
-   does today) and for a k-of-n confirmation rule (k positive scans out of the
-   last n, then a cool-down) proposed in the remediation plan.
+2. CAVIAR shopping-centre clips (no fire anywhere = pure negatives), EVAL HALF only
+   (odd-indexed sequences; the even half may be used as training negatives by
+   backend/scripts/prepare_fire_data.py), scanned every --scan-s seconds:
+   false alarms per hour for the instant rule (any box) and for the app's own alarm
+   rule (app.analytics.definitions.fire_hit + fire_step: conf and area gate, 3 of 5,
+   30 s clear, cooldown).
+3. Store clips (backend/storage/demo_videos/store/, never trained on), same app rule:
+   alarms on the fire clip (should be >= 1) and false alarms on the fire-free clips.
 
     python eval/fetch_datasets.py dfire
-    OMNITRACK_ML_LOCK=/tmp/omnitrack-ml.lock python eval/fire.py
+    python eval/fire.py                                         # shipped FIRE_MODEL_PATH
+    python eval/fire.py --weight fire-smoke.pt                  # the old model, same protocol
 """
 
 from __future__ import annotations
@@ -53,6 +57,55 @@ DFIRE_DIR = DATASETS_DIR / "dfire" / "test"
 DFIRE_NAMES = {0: "smoke", 1: "fire"}
 SHIPPED_CONF = 0.4  # app.ai.fire_detector.FireDetector default (pipeline does not override it)
 CAVIAR_FPS = 25.0
+STORE_DIR = DATASETS_DIR.parent / "demo_videos" / "store"
+STORE_CLIPS = {"fire-room.mp4": True, "product-detection.mp4": False, "queue-1.mp4": False,
+               "queue-2.mp4": False, "in-out-traffic.mp4": False}  # clip -> contains real fire
+
+
+def caviar_eval_sequences() -> list[str]:
+    """The CAVIAR half reserved for evaluation (same split as backend/scripts/prepare_fire_data.py)."""
+    return caviar.sequences()[1::2]
+
+
+def app_rule_alarms(scans: list[tuple[float, list, tuple[int, int]]], min_conf: float) -> dict:
+    """Run the app's own alarm logic over (ts, detections, frame_wh) scans; count raised incidents."""
+    from app.analytics import definitions as d  # noqa: PLC0415
+
+    st, starts, reopens = d.FireState(), [], 0
+    for ts, dets, wh in scans:
+        ev = d.fire_step(st, ts, d.fire_hit(dets, wh, min_conf=min_conf))
+        if ev == "start":
+            starts.append(round(ts, 1))
+        elif ev == "reopen":
+            reopens += 1
+    return {"alarms": len(starts), "alarm_times_s": starts, "reopens": reopens}
+
+
+def scan_video(model, path, every_s: float, imgsz: int, device, names: dict, frames=None):
+    """[(ts, [(xyxy, conf, cls)], (w, h))] at one scan per every_s seconds of video."""
+    import cv2  # noqa: PLC0415
+
+    cap = cv2.VideoCapture(str(path))
+    fps = cap.get(cv2.CAP_PROP_FPS) or CAVIAR_FPS
+    step = max(1, round(every_s * fps))
+    out, i = [], -1
+    while True:
+        ok = cap.grab()
+        i += 1
+        if not ok:
+            break
+        if i % step:
+            continue
+        ok, frame = cap.retrieve()
+        if not ok:
+            continue
+        h, w = frame.shape[:2]
+        r = model.predict(frame, imgsz=imgsz, conf=0.05, device=device, verbose=False)[0]
+        dets = [(tuple(float(v) for v in b), float(c), names[int(k)])
+                for b, c, k in zip(r.boxes.xyxy.cpu().numpy(), r.boxes.conf.cpu().numpy(), r.boxes.cls.cpu().numpy())]
+        out.append((i / fps, dets, (w, h)))
+    cap.release()
+    return out
 
 
 def build_manifest() -> dict:
@@ -108,16 +161,24 @@ def k_of_n_events(flags: list[bool], k: int, n: int, cooldown: int) -> int:
 
 def main() -> None:
     p = base_parser(__doc__.split("\n")[0])
-    p.add_argument("--weight", default="fire-smoke.pt")
+    p.add_argument("--weight", default=None, help="weight in model_weight/ (default: FIRE_MODEL_PATH)")
     p.add_argument("--imgsz", type=int, default=640)
-    p.add_argument("--k", type=int, default=3)
-    p.add_argument("--n", type=int, default=5)
-    p.add_argument("--clear-s", type=float, default=30.0)
-    p.add_argument("--scan-every", type=int, default=12, help="frames between fire scans (FIRE_ACTIVE_INTERVAL_FRAMES)")
+    p.add_argument("--conf", type=float, default=None,
+                   help="image-level operating confidence (default: FIRE_MIN_CONF, the app's alarm gate)")
+    p.add_argument("--scan-s", type=float, default=0.5, help="seconds between fire scans (FIRE_INTERVAL_S)")
     p.add_argument("--skip-caviar", action="store_true")
+    p.add_argument("--skip-store", action="store_true")
     args = p.parse_args()
     started = time.time()
     cap_threads(args.threads)
+    from pathlib import Path  # noqa: PLC0415
+
+    from app.analytics import definitions as d  # noqa: PLC0415
+    from app.config import settings  # noqa: PLC0415
+
+    args.weight = args.weight or Path(settings.FIRE_MODEL_PATH).name
+    alarm_conf = float(getattr(settings, "FIRE_MIN_CONF", d.FIRE_MIN_CONF))
+    op_conf = args.conf if args.conf is not None else alarm_conf
     if not (DFIRE_DIR / "index.json").is_file():
         raise SystemExit("D-Fire subset missing: run python eval/fetch_datasets.py dfire")
     have, want = len(json.loads((DFIRE_DIR / "index.json").read_text())), fetch_datasets.dfire_expected()
@@ -178,12 +239,13 @@ def main() -> None:
                         box_tp[c].append(False)
         pm, tr = np.asarray(pred_max), np.asarray(truth)
         pt = np.asarray(per_type)
-        ops = [image_metrics(pm, tr, c) for c in (SHIPPED_CONF, 0.5, 0.6)]
-        shipped = ops[0]
+        ops = [image_metrics(pm, tr, c) for c in sorted({op_conf, SHIPPED_CONF, 0.5, 0.6})]
+        shipped = next(o for o in ops if o["conf"] == op_conf)
         dfire = {
+            "operating_conf": op_conf,
             "operating_points": ops,
-            "recall_fire_images": round(float((pm[pt == "fire"] >= SHIPPED_CONF).mean()), 4),
-            "recall_smoke_only_images": round(float((pm[pt == "smoke"] >= SHIPPED_CONF).mean()), 4),
+            "recall_fire_images": round(float((pm[pt == "fire"] >= op_conf).mean()), 4),
+            "recall_smoke_only_images": round(float((pm[pt == "smoke"] >= op_conf).mean()), 4),
             "ap50_fire": round(average_precision(box_scores["fire"], box_tp["fire"], n_gt["fire"])["ap"], 4),
             "ap50_smoke": round(average_precision(box_scores["smoke"], box_tp["smoke"], n_gt["smoke"])["ap"], 4),
             "n_images": len(pm),
@@ -194,53 +256,72 @@ def main() -> None:
         log(f"D-Fire: {dfire}")
 
         # ---- part 2: CAVIAR negatives, event level
+        rule = (f"app rule: hit = box conf >= {alarm_conf} and area >= {d.FIRE_MIN_AREA_FRAC:.2%} of frame; "
+                f"{d.FIRE_HITS_REQUIRED} of {d.FIRE_WINDOW} scans; clear after {d.FIRE_CLEAR_S:g} s; "
+                f"scan every {args.scan_s:g} s")
         cav = None
         if not args.skip_caviar:
-            flags_by_clip, n_scans = {}, 0
-            for seq in caviar.sequences():
+            seqs = caviar_eval_sequences()
+            n_scans, instant, alarms, seconds, with_alarm = 0, 0, 0, 0.0, []
+            for seq in seqs:
                 for view in caviar.VIEWS:
-                    gt = caviar.load_gt(seq, view)
-                    wanted = set(range(0, max(gt) + 1 if gt else 0, args.scan_every))
-                    fl = []
-                    for _, frame in caviar.iter_frames(caviar.video_path(seq, view), wanted):
-                        r = model.predict(frame, imgsz=args.imgsz, conf=SHIPPED_CONF, device=device, verbose=False)[0]
-                        fl.append(len(r.boxes) > 0)
-                    flags_by_clip[f"{seq}/{view}"] = fl
-                    n_scans += len(fl)
-            hours = n_scans * args.scan_every / CAVIAR_FPS / 3600
-            cooldown = int(round(args.clear_s * CAVIAR_FPS / args.scan_every))
-            instant = sum(sum(f) for f in flags_by_clip.values())
-            kofn = sum(k_of_n_events(f, args.k, args.n, cooldown) for f in flags_by_clip.values())
+                    sc = scan_video(model, caviar.video_path(seq, view), args.scan_s, args.imgsz, device, names)
+                    n_scans += len(sc)
+                    seconds += (sc[-1][0] + args.scan_s) if sc else 0.0
+                    instant += sum(any(c >= op_conf for _, c, _ in dets) for _, dets, _ in sc)
+                    a = app_rule_alarms(sc, alarm_conf)
+                    alarms += a["alarms"]
+                    if a["alarms"]:
+                        with_alarm.append(f"{seq}/{view}")
+            hours = seconds / 3600
             cav = {
+                "sequences": seqs,
                 "video_hours": round(hours, 3),
                 "n_scans": n_scans,
                 "positive_scans": instant,
                 "scan_fpr": round(instant / max(n_scans, 1), 5),
-                "false_alarms_instant": instant,
-                "false_alarms_instant_per_hour": round(instant / max(hours, 1e-9), 2),
-                "false_alarms_k_of_n": kofn,
-                "false_alarms_k_of_n_per_hour": round(kofn / max(hours, 1e-9), 2),
-                "rule": f"{args.k} of {args.n} scans, {args.clear_s:g}s cool-down, scan every {args.scan_every} frames",
-                "clips_with_alarm": sorted(k for k, f in flags_by_clip.items() if any(f)),
+                "false_alarms_app_rule": alarms,
+                "false_alarms_app_rule_per_hour": round(alarms / max(hours, 1e-9), 2),
+                "rule": rule,
+                "clips_with_alarm": with_alarm,
             }
-            log(f"CAVIAR: {cav}")
+            log(f"CAVIAR (eval half): {cav}")
+
+        store = None
+        if not args.skip_store and STORE_DIR.is_dir():
+            store = {"rule": rule, "clips": {}}
+            for clip, has_fire in STORE_CLIPS.items():
+                path = STORE_DIR / clip
+                if not path.is_file():
+                    continue
+                sc = scan_video(model, path, args.scan_s, args.imgsz, device, names)
+                a = app_rule_alarms(sc, alarm_conf)
+                store["clips"][clip] = {"contains_fire": has_fire, "seconds": round(sc[-1][0], 1) if sc else 0,
+                                        **a}
+            fire_clips = [v for v in store["clips"].values() if v["contains_fire"]]
+            clean = [v for v in store["clips"].values() if not v["contains_fire"]]
+            store["fire_clips_alarmed"] = sum(v["alarms"] > 0 for v in fire_clips)
+            store["fire_clips"] = len(fire_clips)
+            store["false_alarms_on_clean_clips"] = sum(v["alarms"] for v in clean)
+            store["clean_minutes"] = round(sum(v["seconds"] for v in clean) / 60, 2)
+            log(f"store clips: {store}")
 
     write_result(
         "fire",
         value=shipped["precision"],
         secondary_value=shipped["fpr"],
-        metrics={"dfire": dfire, "caviar_negatives": cav},
+        metrics={"dfire": dfire, "caviar_negatives": cav, "store_clips": store},
         dataset=manifest_ref(MANIFEST, manifest),
-        model=model_info(weight, imgsz=args.imgsz, conf=SHIPPED_CONF, classes=names),
+        model=model_info(weight, imgsz=args.imgsz, conf=op_conf, classes=names),
         device=device,
         started=started,
         notes=[
-            "Primary = image-level precision on D-Fire at the shipped confidence 0.4; secondary = FPR on "
-            "D-Fire negative images at the same threshold.",
-            "fire-smoke.pt is a team-trained YOLOv8n (Roboflow fire-smoke data), not trained on D-Fire: "
-            "cross-dataset test.",
-            "The app currently alerts on every positive scan; the k-of-n numbers show what a confirmation "
-            "rule would change on real store video (CAVIAR contains no fire, so every alarm is false).",
+            f"Primary = image-level precision on D-Fire at confidence {op_conf} (the app's alarm gate); "
+            "secondary = FPR on D-Fire negative images at the same threshold.",
+            "fire-smoke.pt is a team-trained YOLOv8n (Roboflow data, never D-Fire); fire-smoke-omnitrack.pt is "
+            "fine-tuned on a D-Fire TRAIN subset + SKU-110K shelves + the CAVIAR train half "
+            "(backend/scripts/train_fire.py). Neither saw D-Fire test, the CAVIAR eval half or the store clips.",
+            "Alarm counts use the app's own logic (app.analytics.definitions.fire_hit / fire_step).",
         ],
     )
 

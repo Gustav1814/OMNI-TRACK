@@ -43,6 +43,7 @@ pycryptodome==4.4.0
 # --- AI / Computer Vision ---
 ultralytics==8.4.212
 onnxruntime==1.32.0            # emotion classifier (HSEmotion ONNX); onnxruntime-gpu on NVIDIA
+onnx==1.23.2                   # download_default_weights.py exports the FairFace ResNet-34 to ONNX
 lap==0.5.14
 torch==2.15.0
 torchvision==0.29.2

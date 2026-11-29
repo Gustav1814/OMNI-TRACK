@@ -1,0 +1,31 @@
+{
+  "description": "Cross-view identity correspondences between the two synchronised CAVIAR views (cam1_corridor <-> cam2_front). CAVIAR's ground truth numbers people separately per view, so these links are hand labels. Keys are the GT ids in caviar_reid_crops/index.json ('<seq>/<view>/<id>').",
+  "provenance": {
+    "labelled_by": "Claude (Opus 5.5), by eye, 2026-11-16, from contact sheets made with backend/scripts/caviar_crossview_sheets.py",
+    "method": "A front-view id is linked to a corridor-view id only when clothing/appearance AND the synchronised frame ranges agree. Ambiguous front ids are listed under 'excluded' and are used neither as positives nor as negatives. Owner review recommended: regenerate the sheets and check each link.",
+    "never_trained_on": "Calibration sequences are train_reid.py's validation split; test sequences are its HOLDOUT split. Neither was used to train the Re-ID weights."
+  },
+  "groups": {
+    "calibration": ["OneShopOneWait2", "TwoLeaveShop2"],
+    "test": ["EnterExitCrossingPaths1", "EnterExitCrossingPaths2", "OneLeaveShopReenter1", "OneLeaveShopReenter2", "TwoEnterShop1"]
+  },
+  "pairs": {
+    "OneShopOneWait2": {"0": "2", "1": "1", "5": "7", "6": "8", "9": "3"},
+    "TwoLeaveShop2": {"1": "1", "2": "0"},
+    "EnterExitCrossingPaths1": {"0": "0", "1": "1", "3": "2"},
+    "EnterExitCrossingPaths2": {"2": "1", "3": "0"},
+    "OneLeaveShopReenter1": {"1": "0", "2": "1"},
+    "OneLeaveShopReenter2": {"0": "1", "3": "2"},
+    "TwoEnterShop1": {"0": "0", "2": "3"}
+  },
+  "pairs_format": "{sequence: {corridor_id: front_id}}",
+  "excluded": {
+    "OneShopOneWait2": {"front": ["0", "6", "9"], "reason": "several corridor candidates in the same frame range"},
+    "EnterExitCrossingPaths1": {"front": ["3"], "reason": "no overlapping corridor track with matching clothing"},
+    "OneLeaveShopReenter2": {"front": ["0"], "reason": "dark, motion-blurred crops"},
+    "TwoEnterShop1": {"front": ["1", "2", "4", "5", "6", "7"], "reason": "dark clothing, several overlapping candidates"},
+    "ShopAssistant2": {"front": "all", "reason": "front view too blurred to link with confidence"},
+    "TwoEnterShop2": {"front": "all", "reason": "not labelled (crowded)"},
+    "TwoEnterShop3": {"front": "all", "reason": "front view too blurred to link with confidence"}
+  }
+}

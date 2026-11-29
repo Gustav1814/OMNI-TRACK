@@ -248,12 +248,15 @@ export const detectionAPI = {
         enable_reid = true,
         tracker = 'bytetrack',
         loop = undefined,
+        specialists = undefined,
     } = {}) =>
         api.post(`/detection/start/${cameraId}`, null, {
             params: {
                 source,
                 // Opt-in video looping for file sources (backend default: off).
                 ...(loop != null ? { loop: Boolean(loop) } : {}),
+                // Extra models for this feed only ("fire,product,emotion"); '' = none.
+                ...(specialists != null ? { specialists: Array.isArray(specialists) ? specialists.join(',') : specialists } : {}),
                 stream_type,
                 zone,
                 fps,

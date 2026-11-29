@@ -71,9 +71,10 @@ class DemographicsClassifier:
             opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
             opts.intra_op_num_threads = max(1, int(settings.EMOTION_THREADS))
             opts.inter_op_num_threads = 1
-            providers = ["CPUExecutionProvider"]
+            providers: list = ["CPUExecutionProvider"]
             if settings.DEVICE in ("auto", "cuda") and "CUDAExecutionProvider" in ort.get_available_providers():
-                providers.insert(0, "CUDAExecutionProvider")
+                # heuristic cuDNN algorithm choice: no ~1 s exhaustive search for every new face count
+                providers.insert(0, ("CUDAExecutionProvider", {"cudnn_conv_algo_search": "HEURISTIC"}))
             self._session = ort.InferenceSession(str(self.model_path), opts, providers=providers)
             self._input_name = self._session.get_inputs()[0].name
             outs = [o.name for o in self._session.get_outputs()]

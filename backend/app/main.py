@@ -437,10 +437,13 @@ async def add_pipeline_camera(
     enable_reid: bool = True,
     tracker: str = "bytetrack",
     loop: bool = False,
+    specialists: str | None = None,
     current_user: User = Depends(require_role(UserRole.ADMIN)),
 ):
     """
     Add a camera to the live processing pipeline (admin). ``loop`` replays video files.
+    ``specialists``: comma list (fire, product, emotion) of extra models for this feed only;
+    omitted = DEFAULT_FEED_SPECIALISTS. A feed without "fire" never raises fire alerts.
 
     Sources are validated (SSRF/path-traversal safe):
       - RTSP: rtsp://user:pass@192.168.1.100:554/stream
@@ -486,6 +489,8 @@ async def add_pipeline_camera(
             enable_reid=enable_reid,
             tracker_mode=tracker,
             loop=loop,
+            specialists=None if specialists is None else
+            [s.strip().lower() for s in specialists.replace(";", ",").split(",") if s.strip()],
         )
         if pipeline.state.value != "running":
             await pipeline.start()

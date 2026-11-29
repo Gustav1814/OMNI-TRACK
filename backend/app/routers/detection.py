@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 from app.models.user import User
 from app.security.dependencies import get_current_user
 from app.security.input_safety import UnsafeInputError, redact_source, resolve_video_file, validate_camera_source
@@ -82,6 +82,7 @@ async def start_detection(
     enable_reid: bool = True,
     tracker: str = "bytetrack",
     loop: bool = False,
+    specialists: Optional[str] = None,
     current_user: User = Depends(get_current_user),
     pipeline=Depends(get_pipeline),
 ):
@@ -93,7 +94,12 @@ async def start_detection(
     - Use footage: for prototype: run full CV on downloaded store clips as live cameras.
     - loop: video files only. False (default) stops the camera at end of file (status shows
       finished=true); True replays the file as a new timeline each pass.
+    - specialists: comma list of extra models for THIS feed: fire, product, emotion. Omitted =
+      DEFAULT_FEED_SPECIALISTS (none by default). A feed without "fire" never raises fire alerts.
     """
+    wanted_specialists = None
+    if specialists is not None:
+        wanted_specialists = [s.strip().lower() for s in specialists.replace(";", ",").split(",") if s.strip()]
     source, stream_type = _resolve_source(source, stream_type)
     
     mode = (model_mode or "manual").strip().lower()
@@ -128,6 +134,7 @@ async def start_detection(
             enable_reid=enable_reid,
             tracker_mode=tracker,
             loop=loop,
+            specialists=wanted_specialists,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -144,6 +151,7 @@ async def start_detection(
         "model_mode": effective_model_mode,
         "requested_model_mode": mode,
         "reid_enabled": enable_reid,
+        "specialists": wanted_specialists,
         "tracker": tracker,
         "loop": loop,
         "pipeline_state": status,

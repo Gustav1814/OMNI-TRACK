@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "synopsis",
+  "title": "Video synopsis",
+  "criterion": "Synopsis >= 10x compression with 100% of events kept",
+  "status": "measured",
+  "primary": {
+    "metric": "Compression",
+    "value": 4.38,
+    "target": 10,
+    "op": ">=",
+    "unit": "x",
+    "passed": false
+  },
+  "metrics": {
+    "status": "completed",
+    "codec": "VP80",
+    "fps": 25.0,
+    "resolution": [
+      384,
+      288
+    ],
+    "original_frames": 36296,
+    "synopsis_frames": 8288,
+    "original_duration": 1451.84,
+    "synopsis_duration": 331.52,
+    "compression_target": 10.0,
+    "compression_ratio": 4.38,
+    "tubes_detected": 1133,
+    "tubes_kept": 491,
+    "tubes_filtered_as_noise": 642,
+    "tubes_preserved": 491,
+    "tubes_dropped": 0,
+    "tubes_preserved_pct": 100.0,
+    "object_frames": 38248,
+    "background_samples": 50,
+    "spool_bytes": 78526860,
+    "processing_seconds": 201.55
+  },
+  "dataset": {
+    "name": "CAVIAR corridor camera, all 26 sequences concatenated",
+    "split": "24.2 min",
+    "source": "https://groups.inf.ed.ac.uk/vision/CAVIAR/CAVIARDATA1/",
+    "license": "CAVIAR: free for research use with acknowledgement (EC IST-2001-37540)",
+    "manifest": "eval\\manifests\\caviar_synopsis_corridor.json",
+    "manifest_sha256": "8dac1eb59f0231eef44db8a3908cb6fb178da7eaa1504a974bdf0472f11a5e7f",
+    "n_items": 26,
+    "clip": "caviar_cam1_corridor_8dac1eb59f02.avi",
+    "sha256": "0f3c7214b106437de4c47499ded62105927aa7445b2da670cad93c0e15b2756d",
+    "n_frames": 36296
+  },
+  "model": {
+    "name": "app.ai.synopsis.VideoSynopsis",
+    "compression_target": 10.0
+  },
+  "hardware": {
+    "cpu": "AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD",
+    "logical_cores": 12,
+    "threads_used": 4,
+    "os": "Windows 11",
+    "python": "3.12.16",
+    "device": "cpu",
+    "gpu": null,
+    "ram_gb": 17.1
+  },
+  "git": {
+    "commit": "0ac99f49280d3398adc6e8232b5bd415ff466750",
+    "branch": "remediation-dev-box",
+    "dirty": true
+  },
+  "script": "eval/synopsis.py",
+  "command": "synopsis.py --threads 4",
+  "created_at": "2026-11-16T13:40:14+00:00",
+  "duration_s": 202.5,
+  "peak_rss_mb": 101.4,
+  "notes": [
+    "Primary = original frames / synopsis frames as achieved (not the target).",
+    "Input is 24.2 min; the criterion asks for >= 30 min - rerun with --video on a longer recording from the store cameras."
+  ],
+  "passed": false
+}

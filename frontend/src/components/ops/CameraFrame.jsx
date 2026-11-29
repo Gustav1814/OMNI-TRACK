@@ -5,6 +5,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { zonesAPI, liveStreamUrl } from '../../services/api';
+import { useMjpegImgRef } from '../../lib/mjpeg';
 
 /** Ticking store-time clock for the OSD (isolated so the page doesn't re-render every second). */
 export function OsdClock({ tz }) {
@@ -32,6 +33,7 @@ export default function CameraFrame({ camera, live, tz, hero = false, className 
     const [snap, setSnap] = useState({ id: null, url: null, failed: false });
     const [liveUrl, setLiveUrl] = useState(null);
     const useLive = live && !liveFailed;
+    const liveImgRef = useMjpegImgRef();
 
     useEffect(() => { setLiveFailed(false); }, [id, live]);
     useEffect(() => {
@@ -61,6 +63,8 @@ export default function CameraFrame({ camera, live, tz, hero = false, className 
         <div className={`ops-frame vf vf--on-media${hero ? ' ops-frame--hero' : ''}${className ? ` ${className}` : ''}`}>
             {src ? (
                 <img
+                    key={useLive ? 'live' : 'snapshot'}
+                    ref={useLive ? liveImgRef : undefined}
                     className="ops-frame-img"
                     src={src}
                     alt={`${useLive ? 'Live view' : 'Latest frame'} from ${name}`}
