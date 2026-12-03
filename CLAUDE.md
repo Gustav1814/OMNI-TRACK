@@ -138,7 +138,8 @@ Done on the dev box:
    points on each overlapping demo camera (one shared origin), then measure the double-count rate with and
    without fusion and record it in `docs/EVALUATION.md`.
 7. **Known gaps:**
-   - No real ceiling-CCTV shop clip.
+   - Real store CCTV is low-res: `demo_videos/real_store/` (UCF-Crime, 320x240). The recorded demo uses only real
+     clips (EPFL for cross-camera Re-ID). The NVIDIA store (`store_nvidia/`) is synthetic.
    - No indoor fire clip that raises an alarm. FIRESENSE's kitchen fire (posVideo2) stays mostly below 0.5 with the
      fine-tuned model. The live demo fire clip is `demo_videos/fire/yard_cctv_fire.avi` (outdoor CCTV).
    - This machine's OpenCV build may lack H.264, so evidence clips can fall back to `.webm`.

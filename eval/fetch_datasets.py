@@ -9,6 +9,7 @@
     python eval/fetch_datasets.py epfl         # EPFL multi-camera 'laboratory', 2 cameras, ~200 MB
     python eval/fetch_datasets.py all
     python eval/fetch_datasets.py firesense    # demo fire clip only (downloads 594 MB, keeps 2.6 MB)
+    python eval/fetch_datasets.py ucf_store    # 7 real store-CCTV demo clips from UCF-Crime, ~96 MB
     (the NVIDIA supermarket scene has its own script: python eval/fetch_nvidia_retail.py)
 
 Hugging Face sources are pinned to a revision and sha256-checked. CAVIAR and Mall come from
@@ -17,7 +18,7 @@ first download, and Mall is size-checked.
 Licences: FER-2013 (ICML 2013 challenge, research use), Market-1501 (research
 only, do not redistribute), D-Fire (CC0 per the authors' GitHub repository), CAVIAR
 (EC Funded CAVIAR project/IST 2001 37540, research use with acknowledgement), Mall
-(research use with citation), FairFace (CC BY 4.0), FIRESENSE (CC BY 4.0).
+(research use with citation), FairFace (CC BY 4.0), FIRESENSE (CC BY 4.0), UCF-Crime (research use, cite Sultani et al. 2018).
 """
 
 from __future__ import annotations
@@ -278,6 +279,76 @@ def firesense() -> Path:
     z.parent.rmdir()
     log(f"FIRESENSE fire clip ready at {out}")
     return out
+
+
+# --------------------------------------------------------------------------- UCF-Crime store cameras (demo)
+# Real in-store CCTV from the UCF-Crime "Shoplifting" class (Sultani et al., CVPR 2018, research use).
+# The official UCF_Crimes.zip (103 GB) is mirrored on Hugging Face as byte-split parts; only the 7 clips
+# below are read out of it with HTTP range requests (about 96 MB in total).
+UCF_PARTS = "https://huggingface.co/datasets/backseollgi/UCF-Crime/resolve/main/UCF_Crimes.zip.part_0{}"
+UCF_STORE = {  # demo name: (member in UCF_Crimes.zip, sha256)
+    "phone_store_counter_crowd.mp4": ("Shoplifting050_x264.mp4", "68d03001f4b8b66fa847485426e50595f8234ee4bcca71a3630097cfa0758d40"),
+    "clothing_store_aisle.mp4": ("Shoplifting029_x264.mp4", "44cf225cd1c75c8840e015277b76f73eb448fddee2524cf9cafeed3e9b6170ee"),
+    "grocery_aisle_shelves.mp4": ("Shoplifting022_x264.mp4", "e274320d6a97349ada9bde6b614892a0ffbc767057d6908edc246a9a3ef56374"),
+    "store_entrance_doors.mp4": ("Shoplifting045_x264.mp4", "9307454d136a642e3133deadb223d8e88a41eef4c0d2445b2a484a4360cf1cf0"),
+    "store_floor_entrance.mp4": ("Shoplifting005_x264.mp4", "b752e28446de1559726faf7ba41e1b8425e51554fb13640dccfc9906a6bd1193"),
+    "clothing_store_counter.mp4": ("Shoplifting033_x264.mp4", "d686f807c4bc0622fb89fdae881d6cb21292bca9ae49fa15fdfa4bb1198c260b"),
+    "electronics_store_counter.mp4": ("Shoplifting015_x264.mp4", "6da5c049175da913380978247dfd975bcc167293d6bd14530f4fc244778fd772"),
+}
+
+
+def ucf_store() -> Path:
+    """Seven real store-CCTV clips from UCF-Crime into demo_videos/real_store/ (not part of 'all')."""
+    import bisect
+    import io
+    import zipfile
+
+    out_dir = DATASETS_DIR.parent / "demo_videos" / "real_store"
+    todo = {n: v for n, v in UCF_STORE.items()
+            if not ((out_dir / n).exists() and sha256_file(out_dir / n) == v[1])}
+    if not todo:
+        return out_dir
+
+    class Parts(io.RawIOBase):  # the byte-split parts, seen as one seekable file
+        def __init__(self) -> None:
+            self.urls, self.starts, total = [], [], 0
+            for i in range(5):
+                with urllib.request.urlopen(urllib.request.Request(UCF_PARTS.format(i), method="HEAD"), timeout=60) as r:
+                    self.urls.append(r.url); self.starts.append(total); total += int(r.headers["Content-Length"])
+            self.size, self.pos = total, 0
+
+        def seekable(self) -> bool: return True
+        def readable(self) -> bool: return True
+        def tell(self) -> int: return self.pos
+
+        def seek(self, off: int, whence: int = 0) -> int:
+            self.pos = off if whence == 0 else self.pos + off if whence == 1 else self.size + off
+            return self.pos
+
+        def readinto(self, b) -> int:
+            n = min(len(b), self.size - self.pos)
+            if n <= 0:
+                return 0
+            k = bisect.bisect_right(self.starts, self.pos) - 1
+            end = self.starts[k + 1] if k + 1 < len(self.starts) else self.size
+            n = min(n, end - self.pos); a = self.pos - self.starts[k]
+            req = urllib.request.Request(self.urls[k], headers={"Range": f"bytes={a}-{a + n - 1}"})
+            with urllib.request.urlopen(req, timeout=600) as r:
+                data = r.read()
+            b[:len(data)] = data; self.pos += len(data)
+            return len(data)
+
+    zf = zipfile.ZipFile(io.BufferedReader(Parts(), buffer_size=1 << 20))
+    members = {i.filename.rsplit("/", 1)[-1]: i for i in zf.infolist()}
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, (member, sha) in todo.items():
+        dest = out_dir / name
+        dest.write_bytes(zf.read(members[member]))
+        if sha256_file(dest) != sha:
+            dest.unlink()
+            raise SystemExit(f"{member}: checksum mismatch")
+        log(f"{name} <- {member}")
+    return out_dir
 
 
 ALL = ["caviar", "mall", "fairface", "fer2013", "market1501", "dfire", "epfl"]

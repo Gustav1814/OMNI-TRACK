@@ -5,13 +5,13 @@ What it does
 ------------
 1. Sets the demo up through the real REST API (idempotent: cameras and zones are matched by name
    and reused):
-     - Two supermarket cameras (NVIDIA PhysicalAI-SmartSpaces retail scene_071, cameras 641 + 647,
-       which share 22 shoppers), linked in the Re-ID camera topology as an overlapping pair.
-       Fetch them with: python eval/fetch_nvidia_retail.py
-     - Store clips from backend/storage/demo_videos/store (queue-1, product-detection, in-out-traffic,
-       fire-room) with queue/counter/shelf/crowd zones and an entry line.
+     - Real footage only. Two overlapping cameras of the EPFL multi-camera 'laboratory' (4 people),
+       linked in the Re-ID camera topology as an overlapping pair (python eval/fetch_datasets.py epfl).
+     - Real store CCTV: store/queue-1 (checkout), real_store/grocery_aisle_shelves,
+       real_store/store_entrance_doors (UCF-Crime store cameras, python eval/fetch_datasets.py ucf_store)
+       and store/fire-room, with queue/counter/shelf/crowd zones and an entry line.
    Feeds run in phases so that no more than 4 cameras stream at once (GPU limit):
-     phase A: 2 supermarket cameras -> phase B: queue + shelf + entrance -> + fire = 4.
+     phase A: 2 room cameras -> phase B: queue + shelf + entrance -> + fire = 4.
 2. Drives the real frontend in Microsoft Edge (Playwright, 1600x900, video recorded) through the
    Phase 6 demo script of docs/REMEDIATION_PLAN.md: live view, cross-camera Re-ID, person search,
    zones (dwell, queue length), footfall, fire alarm raised and cleared, video synopsis,
@@ -80,22 +80,23 @@ NAME_PREFIX = "Demo - "
 # ─────────────────────────────────────────────────────────────────────────────
 
 CAMERAS: Dict[str, Dict[str, Any]] = {
-    # Supermarket (NVIDIA PhysicalAI-SmartSpaces retail scene_071, synthetic, CC-BY-4.0): 1080p, 30 fps.
-    # Cameras 641 and 647 share 22 of the 31 shoppers in the first 3 minutes (ground truth), so the
-    # same person is visible on both: the cross-camera Re-ID scene. Fetch: python eval/fetch_nvidia_retail.py
+    # Real footage only. Cross-camera Re-ID: EPFL multi-camera 'laboratory' (real, 4 people, 2 overlapping
+    # cameras, 360x288, 25 fps, 2.6 min; no model or threshold was tuned on it - eval/reid_unseen_video.py).
+    # Fetch: python eval/fetch_datasets.py epfl
     "cav_corridor": {
-        "name": NAME_PREFIX + "Supermarket aisles (cam A)",
-        "source": "store_nvidia/aisles_cam0641.mp4",
-        "wh": (1920, 1080), "fps": 30.0, "zone": "aisles", "camera_type": "general",
-        "location": "Supermarket - aisles view", "specialists": "", "loop": False,
+        "name": NAME_PREFIX + "Room camera A (EPFL)",
+        "source": "epfl/4p-c0.avi",
+        "wh": (360, 288), "fps": 25.0, "zone": "room_a", "camera_type": "general",
+        "location": "Shared room - view A", "specialists": "", "loop": False,
     },
     "cav_front": {
-        "name": NAME_PREFIX + "Supermarket floor (cam B)",
-        "source": "store_nvidia/floor_cam0647.mp4",
-        "wh": (1920, 1080), "fps": 30.0, "zone": "floor", "camera_type": "general",
-        "location": "Supermarket - floor view", "specialists": "", "loop": False,
+        "name": NAME_PREFIX + "Room camera B (EPFL)",
+        "source": "epfl/4p-c1.avi",
+        "wh": (360, 288), "fps": 25.0, "zone": "room_b", "camera_type": "general",
+        "location": "Shared room - view B", "specialists": "", "loop": False,
     },
-    # Owner's store clips.
+    # Real store CCTV. queue-1 is the owner's clip; real_store/* are UCF-Crime store cameras
+    # (python eval/fetch_datasets.py ucf_store), 320x240, 30 fps.
     "queue": {
         "name": NAME_PREFIX + "Checkout (queue-1)",
         "source": "store/queue-1.mp4",
@@ -103,16 +104,23 @@ CAMERAS: Dict[str, Dict[str, Any]] = {
         "location": "Checkout lanes", "specialists": "emotion", "loop": True,
     },
     "shelf": {
-        "name": NAME_PREFIX + "Shelf aisle (product-detection)",
-        "source": "store/product-detection.mp4",
-        "wh": (1080, 1920), "fps": 30.0, "zone": "shelf", "camera_type": "shelf",
-        "location": "Shelf aisle", "specialists": "product", "loop": True,
+        "name": NAME_PREFIX + "Grocery aisle",
+        "source": "real_store/grocery_aisle_shelves.mp4",
+        "wh": (320, 240), "fps": 30.0, "zone": "shelf", "camera_type": "shelf",
+        "location": "Grocery aisle", "specialists": "product", "loop": True,
     },
     "entrance": {
-        "name": NAME_PREFIX + "Entrance traffic (in-out-traffic)",
-        "source": "store/in-out-traffic.mp4",
-        "wh": (1280, 720), "fps": 30.0, "zone": "entrance", "camera_type": "entrance",
-        "location": "Outside entrance", "specialists": "", "loop": True,
+        "name": NAME_PREFIX + "Store entrance",
+        "source": "real_store/store_entrance_doors.mp4",
+        "wh": (320, 240), "fps": 30.0, "zone": "entrance", "camera_type": "entrance",
+        "location": "Front doors", "specialists": "", "loop": True,
+    },
+    # Loads the models before recording; never shown and has no zones (a shelf walk with no shoppers).
+    "warmup": {
+        "name": NAME_PREFIX + "Model warm-up",
+        "source": "store/product-detection.mp4",
+        "wh": (1080, 1920), "fps": 30.0, "zone": "warmup", "camera_type": "general",
+        "location": "Warm-up (not shown)", "specialists": "product", "loop": True,
     },
     "fire": {
         "name": NAME_PREFIX + "Fire watch (fire-room)",
@@ -124,12 +132,12 @@ CAMERAS: Dict[str, Dict[str, Any]] = {
 
 ZONES: Dict[str, List[Dict[str, Any]]] = {
     "cav_corridor": [
-        {"name": "Store floor (aisles view)", "zone_type": "crowd", "capacity": 15,
-         "points": [[0.02, 0.35], [0.98, 0.35], [0.98, 0.99], [0.02, 0.99]]},
+        {"name": "Room floor (view A)", "zone_type": "crowd", "capacity": 6,
+         "points": [[0.0, 0.3], [1.0, 0.3], [1.0, 1.0], [0.0, 1.0]]},
     ],
     "cav_front": [
-        {"name": "Store floor (floor view)", "zone_type": "crowd", "capacity": 15,
-         "points": [[0.02, 0.35], [0.98, 0.35], [0.98, 0.99], [0.02, 0.99]]},
+        {"name": "Room floor (view B)", "zone_type": "crowd", "capacity": 6,
+         "points": [[0.0, 0.3], [1.0, 0.3], [1.0, 1.0], [0.0, 1.0]]},
     ],
     "queue": [
         # Bottom lane: customers arrive from the right with carts (queue), pay at the till (counter).
@@ -143,28 +151,29 @@ ZONES: Dict[str, List[Dict[str, Any]]] = {
          "points": [[0.10, 0.40], [0.98, 0.40], [0.98, 1.0], [0.10, 1.0]]},
     ],
     "shelf": [
-        # Hand-held walk past the shelves: the floor strip in front of them. This clip has few or no
-        # shoppers, so these zones may honestly show no visits.
-        {"name": "Shelf front (left)", "zone_type": "shelf",
-         "points": [[0.0, 0.72], [0.5, 0.72], [0.5, 1.0], [0.0, 1.0]]},
-        {"name": "Shelf front (right)", "zone_type": "shelf",
-         "points": [[0.5, 0.72], [1.0, 0.72], [1.0, 1.0], [0.5, 1.0]]},
+        # Ceiling camera down a grocery aisle (frame has a black border): the aisle floor, split at the middle.
+        {"name": "Aisle (left shelves)", "zone_type": "shelf",
+         "points": [[0.12, 0.25], [0.40, 0.25], [0.42, 0.95], [0.12, 0.95]]},
+        {"name": "Aisle (right shelves)", "zone_type": "shelf",
+         "points": [[0.40, 0.25], [0.62, 0.25], [0.66, 0.95], [0.42, 0.95]]},
     ],
     "entrance": [
-        # The clip is mostly road traffic; people are counted only on the left pavement.
-        {"name": "Pavement line", "zone_type": "entry_line", "in_sign": 1,
-         "points": [[0.05, 0.27], [0.24, 0.27]]},
+        # Camera inside the store facing the glass doors; shoppers walk in towards the camera (down the
+        # frame), so "inside" is below the line = the positive side of a left-to-right line.
+        {"name": "Front door line", "zone_type": "entry_line", "in_sign": 1,
+         "points": [[0.15, 0.72], [0.75, 0.72]]},
     ],
     "fire": [],
+    "warmup": [],
 }
 
-# The two supermarket cameras overlap in space and time.
+# The two room cameras overlap in space and time.
 TOPOLOGY_LINK = {"a": "cav_corridor", "b": "cav_front", "min_s": 0.0, "max_s": 30.0, "overlapping": True}
 
 PHASE_REID = ["cav_corridor", "cav_front"]
 PHASE_STORE = ["queue", "shelf", "entrance"]
 PHASE_FIRE = ["fire"]
-WARMUP_CAMERA = "shelf"   # no people and no fire in this clip: loads the models without side effects
+WARMUP_CAMERA = "warmup"  # no people and no fire in this clip: loads the models without side effects
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Logging (secrets are redacted from everything printed)
@@ -475,7 +484,7 @@ def warm_up(api: Api, ids: Dict[str, int]) -> None:
     if len(active_ids(api)) >= MAX_LIVE_CAMERAS:
         warn("warm-up skipped: feed limit reached")
         return
-    log("warm-up: loading models on the shelf clip (not recorded)")
+    log("warm-up: loading models on the warm-up clip (not recorded)")
     start_feeds(api, [WARMUP_CAMERA], ids)
     wait_frames(api, [WARMUP_CAMERA], ids, 120)
 
@@ -1001,11 +1010,11 @@ def scene_overview(rec: Recorder) -> None:
 def scene_live(rec: Recorder, api: Api, ids: Dict[str, int]) -> None:
     a, b = ids["cav_corridor"], ids["cav_front"]
     with rec.scene("live", "Live view: detection and tracking",
-                   f"Supermarket (NVIDIA synthetic retail scene): camera {a} aisles and camera {b} floor, played as live feeds. "
+                   f"Real footage: two overlapping cameras {a} and {b} watching the same four people (EPFL), played as live feeds. "
                    "One box and one ID per person (YOLO + ByteTrack + OSNet Re-ID)."):
         rec.go("Live feeds", "/detection", "Live feeds")
         if not wait_frames(api, PHASE_REID, ids, 60):
-            rec.warn("supermarket feeds did not report frames yet")
+            rec.warn("room camera feeds did not report frames yet")
         rec.wait_js("() => document.querySelectorAll('.ops-det-tile').length >= 2", timeout_s=20, what="two live feed tiles")
         rec.dwell(12)
         rec.shot()
@@ -1013,7 +1022,7 @@ def scene_live(rec: Recorder, api: Api, ids: Dict[str, int]) -> None:
 
 
 def scene_reid(rec: Recorder, ids: Dict[str, int], clip_end_t: float) -> Optional[str]:
-    """Journeys page while the supermarket pair is still playing. Returns the selected global ID."""
+    """Journeys page while the room camera pair is still playing. Returns the selected global ID."""
     a, b = ids["cav_corridor"], ids["cav_front"]
     selected: Optional[str] = None
     with rec.scene("reid", "Cross-camera Re-ID: one global ID on two cameras",
@@ -1429,14 +1438,14 @@ def record(api: Api, args, user: str, password: str) -> Path:
             ui_login(rec, user, password)
             scene_overview(rec)
 
-            # Phase A: the supermarket pair (2 feeds, 13-min clips). The Re-ID scene waits up to ~2 min
-            # for the first shopper seen on both cameras.
-            between("starting the supermarket feeds", lambda: start_feeds(api, PHASE_REID, ids))
+            # Phase A: the room camera pair (2 feeds, 2.6-min clips). The Re-ID scene waits up to ~2 min
+            # for the first person linked across both cameras.
+            between("starting the room camera feeds", lambda: start_feeds(api, PHASE_REID, ids))
             clip_end = time.monotonic() + 120.0
             scene_live(rec, api, ids)
             gid = scene_reid(rec, ids, clip_end)
             scene_search(rec, gid)
-            between("stopping the supermarket feeds", lambda: stop_feeds(api, PHASE_REID, ids))
+            between("stopping the room camera feeds", lambda: stop_feeds(api, PHASE_REID, ids))
 
             # Phase B: store clips (3 feeds, then the fire feed as the 4th).
             between("starting the store feeds", lambda: start_feeds(api, PHASE_STORE, ids))
