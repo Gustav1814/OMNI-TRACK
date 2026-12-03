@@ -31,7 +31,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 from app.config import settings  # noqa: E402
 
-CAVIAR = BACKEND / "storage" / "demo_videos" / "caviar"
+CAVIAR = BACKEND / "storage" / "datasets" / "caviar"
 
 
 def _views():

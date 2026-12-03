@@ -8,7 +8,7 @@ REID_T_MATCH from CAVIAR ground truth. Same-track features >= 3 s apart are repo
 
 Runs the app's own detector, PersonTracker, crop quality gate and Re-ID embedder per clip.
 
-    python eval/reid_selfcal.py demo_videos/epfl/4p-c0.avi demo_videos/epfl/4p-c1.avi
+    python eval/reid_selfcal.py datasets/epfl/4p-c0.avi datasets/epfl/4p-c1.avi
 """
 
 from __future__ import annotations

@@ -85,13 +85,13 @@ CAMERAS: Dict[str, Dict[str, Any]] = {
     # same person is visible on both: the cross-camera Re-ID scene. Fetch: python eval/fetch_nvidia_retail.py
     "cav_corridor": {
         "name": NAME_PREFIX + "Supermarket aisles (cam A)",
-        "source": "store_nvidia/camera_0641.mp4",
+        "source": "store_nvidia/aisles_cam0641.mp4",
         "wh": (1920, 1080), "fps": 30.0, "zone": "aisles", "camera_type": "general",
         "location": "Supermarket - aisles view", "specialists": "", "loop": False,
     },
     "cav_front": {
         "name": NAME_PREFIX + "Supermarket floor (cam B)",
-        "source": "store_nvidia/camera_0647.mp4",
+        "source": "store_nvidia/floor_cam0647.mp4",
         "wh": (1920, 1080), "fps": 30.0, "zone": "floor", "camera_type": "general",
         "location": "Supermarket - floor view", "specialists": "", "loop": False,
     },

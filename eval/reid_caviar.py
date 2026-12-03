@@ -46,7 +46,7 @@ MANIFEST = "caviar_reid_holdout"
 
 def build_manifest(by_name: dict, holdout) -> dict:
     if not by_name:
-        raise SystemExit("No CAVIAR hold-out crops: backend/storage/demo_videos/caviar/<seq>/ (videos + gt_*.xml) missing")
+        raise SystemExit("No CAVIAR hold-out crops: backend/storage/datasets/caviar/<seq>/ (videos + gt_*.xml) missing")
     return {
         "dataset": "CAVIAR shopping-centre GT person crops (h >= 48 px, every 5th frame)",
         "split": f"hold-out sequences never used for training: {', '.join(sorted(holdout))}",
@@ -106,7 +106,7 @@ def main() -> None:
     from app.config import settings  # noqa: PLC0415
 
     weights = args.weights or [settings.REID_WEIGHTS_PATH]
-    crops = caviar_crops()  # builds storage/datasets/caviar_reid_crops from demo_videos/caviar once
+    crops = caviar_crops()  # builds storage/datasets/caviar_reid_crops from datasets/caviar once
     by_name = {r[0].name: r for s in sorted(HOLDOUT) for r in crops.get(s, [])}
 
     manifest = load_or_freeze_manifest(MANIFEST, lambda: build_manifest(by_name, HOLDOUT), refreeze=args.refreeze)

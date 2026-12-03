@@ -56,7 +56,7 @@ from torch.optim.swa_utils import AveragedModel, get_ema_multi_avg_fn
 BACKEND = Path(__file__).resolve().parent.parent
 REPO = BACKEND.parent
 MARKET = BACKEND / "storage/datasets/market1501/Market-1501-v15.09.15"
-CAVIAR = BACKEND / "storage/demo_videos/caviar"
+CAVIAR = BACKEND / "storage/datasets/caviar"
 CACHE = BACKEND / "storage/datasets/caviar_reid_crops"
 HOLDOUT = {
     "OneLeaveShopReenter1", "OneLeaveShopReenter2", "TwoEnterShop1", "TwoEnterShop2",

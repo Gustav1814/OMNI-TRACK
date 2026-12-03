@@ -5,7 +5,7 @@ Proposal criterion: queue-length MAE <= 1 person.
 Needs annotated clips (none ship with the repo - the CAVIAR/Mall scenes have no
 checkout). One JSON per clip in eval/annotations/checkout/ (or --annotations):
 
-    {"video": "backend/storage/demo_videos/reference/checkout_queue.mp4",
+    {"video": "backend/storage/demo_videos/store/queue-1.mp4",
      "lane_bbox": [x1, y1, x2, y2],          # lane region in pixels, as configured in the app
      "queue_length": {"0": 2, "5": 3, ...}}  # people in the lane at second t (count by eye)
 

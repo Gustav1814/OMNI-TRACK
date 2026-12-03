@@ -150,15 +150,15 @@ with `python eval\fetch_datasets.py fer2013 market1501 dfire`.
 
 | # | Step | Script | Time (GPU) | Needs |
 | --- | --- | --- | --- | --- |
-| 1 | detect | `eval/detect.py` | 3–6 min | `demo_videos\caviar` (videos and GT xml); the weights `yolo11m.pt`, `yolo11s.pt` and `yolov8n.pt` |
-| 2 | track | `eval/track.py` | 5–10 min | `demo_videos\caviar`; TrackEval |
+| 1 | detect | `eval/detect.py` | 3–6 min | `datasets\caviar` (videos and GT xml); the weights `yolo11m.pt`, `yolo11s.pt` and `yolov8n.pt` |
+| 2 | track | `eval/track.py` | 5–10 min | `datasets\caviar`; TrackEval |
 | 3 | reid | `eval/reid.py` | 2–4 min | `datasets\market1501` |
-| 4 | caviar | `eval/reid_caviar.py` | 2–5 min | `datasets\caviar_reid_crops`, or `demo_videos\caviar` to build it. If `osnet_ain_x1_0_omnitrack.pth` exists, it measures the shipped weights and the fine-tuned ones. |
-| 5 | crowd | `eval/crowd.py` | 2–4 min | `demo_videos\mall\mall_dataset` |
+| 4 | caviar | `eval/reid_caviar.py` | 2–5 min | `datasets\caviar_reid_crops`, or `datasets\caviar` to build it. If `osnet_ain_x1_0_omnitrack.pth` exists, it measures the shipped weights and the fine-tuned ones. |
+| 5 | crowd | `eval/crowd.py` | 2–4 min | `datasets\mall\mall_dataset` |
 | 6 | emotion | `eval/emotion.py` | 1–3 min | `datasets\fer2013` |
 | 7 | demographics | `eval/demographics.py` | 2–5 min | `datasets\fairface\validation-0.25.parquet` (copy it from the dev box) |
-| 8 | fire | `eval/fire.py` | 8–15 min | `datasets\dfire`, plus `demo_videos\caviar` as no-fire footage |
-| 9 | synopsis | `eval/synopsis.py` | 10–20 min | `demo_videos\caviar` (about 24 min of corridor video) |
+| 8 | fire | `eval/fire.py` | 8–15 min | `datasets\dfire`, plus `datasets\caviar` as no-fire footage |
+| 9 | synopsis | `eval/synopsis.py` | 10–20 min | `datasets\caviar` (about 24 min of corridor video) |
 | 10 | search_latency | `eval/search_latency.py` | 5–10 min | Postgres with pgvector on port 5432, and `backend\.env` |
 | 11 | throughput | `eval/throughput.py` | about 3 min | The backend running on `http://localhost:8000` with 4 file cameras (720p clips) streaming. Otherwise this step is skipped: start the cameras, then run `-Only throughput,report_figures`. |
 | 12 | adversarial | `eval/adversarial.py --images 50` | 3–8 min | `datasets\coco_val2017_person` (downloads the 500-image COCO subset if it is missing); ART |
@@ -244,10 +244,12 @@ ranking) are unit-tested in `backend/tests/test_eval_helpers.py`.
 | D-Fire (Venâncio et al., 2022) | fire | fetched by `fetch_datasets.py` (pinned revision) | CC0 per the authors' repository |
 | FairFace validation, 0.25 padding (Kärkkäinen & Joo, 2021) | demographics | pinned parquet in `backend/storage/datasets/fairface/` | CC BY 4.0 |
 | COCO val2017, person subset (Lin et al., 2014) | adversarial, qualitative detection figure | `LibreYOLO/coco-val2017-mini500` on Hugging Face, downloaded by `app.security.adversarial_eval` | Annotations CC BY 4.0; images under Flickr terms |
-| Reference clips (Pexels) | demos, checkout once annotated | `backend/storage/demo_videos/reference/SOURCES.md` | Pexels License |
+| NVIDIA PhysicalAI-SmartSpaces retail scene_071 | store-scene evaluation, tracker A/B, demo | `eval/fetch_nvidia_retail.py` | CC BY 4.0 |
+| EPFL multi-camera "laboratory" | Re-ID on unseen video | `eval/fetch_datasets.py epfl` | Research use (CVLab-EPFL) |
 
-CAVIAR and Mall are kept under `backend/storage/demo_videos/`, and the
-fetched datasets under `backend/storage/datasets/`. None of them are in git.
+Every dataset lives under `backend/storage/datasets/` (not in git); demo footage under
+`backend/storage/demo_videos/`. The full catalogue, with sizes and fetch commands, is
+[DATASETS.md](DATASETS.md).
 
 ## Not yet measured
 

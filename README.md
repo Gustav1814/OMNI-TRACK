@@ -73,7 +73,7 @@ Docker runs only the infrastructure (PostgreSQL + pgvector, Redis). The backend 
 
    Open http://localhost:5173 (Vite proxies `/api` and `/ws` to the backend) and log in with the admin account.
 
-5. **Demo footage** — add cameras in *Store Setup → Cameras* pointing at files under `backend/storage/demo_videos/` (CAVIAR two-view clips, Mall, and the reference clips listed in `backend/storage/demo_videos/reference/SOURCES.md`).
+5. **Datasets and demo footage** — `python eval/fetch_datasets.py all` and `python eval/fetch_nvidia_retail.py` fetch everything into `backend/storage/datasets/`; see [docs/DATASETS.md](docs/DATASETS.md). Add cameras on the *Live feeds* page pointing at files under `backend/storage/demo_videos/` (supermarket cameras in `store_nvidia/`, real store clips in `store/`, fire in `fire/`; listed in `backend/storage/demo_videos/SOURCES.md`).
 
 6. **Tests**
 

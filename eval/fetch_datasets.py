@@ -6,7 +6,10 @@
     python eval/fetch_datasets.py caviar       # 26 two-view CAVIAR shopping-centre sequences + GT, ~600 MB
     python eval/fetch_datasets.py mall         # Mall crowd dataset, ~92 MB
     python eval/fetch_datasets.py fairface     # FairFace validation parquet, ~63 MB
+    python eval/fetch_datasets.py epfl         # EPFL multi-camera 'laboratory', 2 cameras, ~200 MB
     python eval/fetch_datasets.py all
+    python eval/fetch_datasets.py firesense    # demo fire clip only (downloads 594 MB, keeps 2.6 MB)
+    (the NVIDIA supermarket scene has its own script: python eval/fetch_nvidia_retail.py)
 
 Hugging Face sources are pinned to a revision and sha256-checked. CAVIAR and Mall come from
 the authors' sites, which publish no checksums: CAVIAR hashes are recorded in its index.json on
@@ -14,7 +17,7 @@ first download, and Mall is size-checked.
 Licences: FER-2013 (ICML 2013 challenge, research use), Market-1501 (research
 only, do not redistribute), D-Fire (CC0 per the authors' GitHub repository), CAVIAR
 (EC Funded CAVIAR project/IST 2001 37540, research use with acknowledgement), Mall
-(research use with citation), FairFace (CC BY 4.0).
+(research use with citation), FairFace (CC BY 4.0), FIRESENSE (CC BY 4.0).
 """
 
 from __future__ import annotations
@@ -160,14 +163,14 @@ CAVIAR_VIEWS = {"cam1_corridor": ("cor", "c"), "cam2_front": ("front", "f")}
 
 def caviar() -> Path:
     """All 26 two-view CAVIAR shopping-centre sequences, laid out the way eval/caviar.py reads them:
-    demo_videos/caviar/<seq>/<seq>_cam1_corridor.mpg + gt_cam1_corridor.xml (and cam2_front).
+    datasets/caviar/<seq>/<seq>_cam1_corridor.mpg + gt_cam1_corridor.xml (and cam2_front).
 
     The site publishes no checksums, so the sha256 of every file is recorded in index.json on
     first download; a later run re-checks against it and refuses a changed file.
     """
     from common import BACKEND  # noqa: PLC0415
 
-    root = BACKEND / "storage" / "demo_videos" / "caviar"
+    root = BACKEND / "storage" / "datasets" / "caviar"
     index_path = root / "index.json"
     index = json.loads(index_path.read_text()) if index_path.is_file() else {}
     for seq, stem in CAVIAR_SEQS.items():
@@ -197,7 +200,7 @@ def mall() -> Path:
 
     from common import BACKEND  # noqa: PLC0415
 
-    root = BACKEND / "storage" / "demo_videos" / "mall"
+    root = BACKEND / "storage" / "datasets" / "mall"
     final = root / "mall_dataset"
     if (final / "mall_gt.mat").is_file() and (final / "frames").is_dir():
         return final
@@ -229,7 +232,55 @@ def fairface() -> Path:
                     dest, FAIRFACE["sha256"], timeout=300)
 
 
-ALL = ["caviar", "mall", "fairface", "fer2013", "market1501", "dfire"]
+# --------------------------------------------------------------------------- EPFL
+EPFL_URL = "https://documents.epfl.ch/groups/c/cv/cvlab-pom-video1/www"
+EPFL_CLIPS = {"4p-c0.avi": 103322644, "4p-c1.avi": 103353490}  # 'laboratory', 4 people, 2 of 4 cameras
+
+
+def epfl() -> Path:
+    """EPFL multi-camera 'laboratory' sequence, 2 cameras (CVLab-EPFL, research use): Re-ID on unseen video."""
+    root = DATASETS_DIR / "epfl"
+    for name, size in EPFL_CLIPS.items():
+        p = download(f"{EPFL_URL}/{name}", root / name, None, timeout=600)
+        if p.stat().st_size != size:
+            raise SystemExit(f"{p} has an unexpected size; refusing to use it")
+    log(f"EPFL laboratory clips ready in {root}")
+    return root
+
+
+# --------------------------------------------------------------------------- FIRESENSE (demo fire clip)
+FIRESENSE_URL = "https://zenodo.org/api/records/836749/files/fire_videos.1406.zip/content"
+FIRESENSE_ZIP_SIZE = 622676845
+FIRESENSE_CLIP = {"member": "pos/posVideo6.875.avi", "name": "yard_cctv_fire.avi",
+                  "sha256": "94bd37ea4a952fab0d76028c199607d0f42c2b58df312ab53bea5954599e7912"}
+
+
+def firesense() -> Path:
+    """The demo fire clip: FIRESENSE posVideo6 (fixed surveillance camera, CC BY 4.0, Zenodo 836749).
+
+    Downloads the 594 MB archive, keeps only that clip in demo_videos/fire/ and deletes the archive.
+    Not part of 'all': it is demo footage, not an evaluation set.
+    """
+    import zipfile
+    out = DATASETS_DIR.parent / "demo_videos" / "fire" / FIRESENSE_CLIP["name"]
+    if out.exists() and sha256_file(out) == FIRESENSE_CLIP["sha256"]:
+        return out
+    z = download(FIRESENSE_URL, DATASETS_DIR / "firesense" / "fire_videos.1406.zip", None, timeout=1800)
+    if z.stat().st_size != FIRESENSE_ZIP_SIZE:
+        raise SystemExit(f"{z} has an unexpected size; refusing to use it")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(z) as zf:
+        out.write_bytes(zf.read(FIRESENSE_CLIP["member"]))
+    if sha256_file(out) != FIRESENSE_CLIP["sha256"]:
+        out.unlink()
+        raise SystemExit("FIRESENSE clip checksum mismatch")
+    z.unlink()
+    z.parent.rmdir()
+    log(f"FIRESENSE fire clip ready at {out}")
+    return out
+
+
+ALL = ["caviar", "mall", "fairface", "fer2013", "market1501", "dfire", "epfl"]
 
 if __name__ == "__main__":
     which = sys.argv[1:] or ["all"]

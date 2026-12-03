@@ -39,7 +39,7 @@ from common import (
     write_result,
 )
 
-MALL = BACKEND / "storage" / "demo_videos" / "mall" / "mall_dataset"
+MALL = BACKEND / "storage" / "datasets" / "mall" / "mall_dataset"
 MANIFEST = "mall_crowd"
 LEVELS = ["empty", "low", "medium", "high", "critical"]
 

@@ -135,7 +135,7 @@ def main() -> None:
     crops = caviar_crops()
     rows = [r for s in seqs for r in crops.get(s, [])]
     if not rows:
-        raise SystemExit("No CAVIAR crops for the labelled sequences (backend/storage/demo_videos/caviar)")
+        raise SystemExit("No CAVIAR crops for the labelled sequences (backend/storage/datasets/caviar)")
     weights = args.weights or settings.REID_WEIGHTS_PATH
     k = int(settings.REID_TRACKLET_TOP_K)
 

@@ -30,7 +30,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-CLIP_DIR = Path(__file__).resolve().parent.parent / "storage" / "demo_videos" / "caviar" / "ThreePastShop1"
+CLIP_DIR = Path(__file__).resolve().parent.parent / "storage" / "datasets" / "caviar" / "ThreePastShop1"
 VIDEO = CLIP_DIR / "ThreePastShop1_cam1_corridor.mpg"
 GT_XML = CLIP_DIR / "gt_cam1_corridor.xml"
 START, END = 0, 500  # 20 s at 25 fps

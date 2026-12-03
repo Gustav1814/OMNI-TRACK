@@ -39,7 +39,7 @@ EVAL_DIR = REPO / "eval"
 RESULTS_DIR = EVAL_DIR / "results"
 MANIFESTS_DIR = EVAL_DIR / "manifests"
 DATASETS_DIR = BACKEND / "storage" / "datasets"
-CAVIAR_DIR = BACKEND / "storage" / "demo_videos" / "caviar"
+CAVIAR_DIR = BACKEND / "storage" / "datasets" / "caviar"
 WEIGHTS_DIR = BACKEND / "model_weight"
 CRITERIA_FILE = EVAL_DIR / "criteria.json"
 

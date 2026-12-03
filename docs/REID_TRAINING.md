@@ -40,7 +40,7 @@ Also make sure the starting weights are present:
 ```
 
 > If `caviar_reid_crops\index.json` is missing, the script rebuilds the crops from the CAVIAR
-> videos in `backend\storage\demo_videos\caviar\` (~580 MB). Copying the crop folder is faster.
+> videos in `backend\storage\datasets\caviar\` (~580 MB). Copying the crop folder is faster.
 
 ## 3. Train
 
@@ -133,7 +133,7 @@ certutil -hashfile model_weight\osnet_ain_x1_0_omnitrack.pth SHA256
 
 The dev laptop is CPU-only and too slow for these runs, so they were cut short there. Run them on the
 GPU PC, from `backend\`, with `DEVICE=auto` (or `cuda`) in `.env`. They need the CAVIAR clips under
-`backend\storage\demo_videos\caviar\` (copy them as in step 2). None of them train anything.
+`backend\storage\datasets\caviar\` (copy them as in step 2). None of them train anything.
 
 ### Golden clip (detector + tracker regression)
 

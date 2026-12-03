@@ -36,7 +36,8 @@ Windows PC described below.
 - Alembic chain: `001 → 002 → 003 → 004_security → 004_zones → 004_reid → 005_alerts_evidence → 006_calibration_points`.
 - The small weights (`yolov8n`, `yolo11n`, `yolo26n`, `general_pe_n_11_pt`, `face11n`, `fire-smoke`, `general_product_detection`) are in git.
   The rest (`yolo11s`, `yolo11m`, OSNet, emotion, FairFace) are not. `backend/scripts/download_default_weights.py` fetches them and checks every sha256.
-- Datasets and demo footage live in `backend/storage/`, which is not in git, so copy them from the dev box.
+- Datasets live in `backend/storage/datasets/` and demo footage in `backend/storage/demo_videos/` (not in git).
+  `python eval/fetch_datasets.py all` + `python eval/fetch_nvidia_retail.py` rebuild them; catalogue: `docs/DATASETS.md`.
   - Demo clips and their sources: `backend/storage/demo_videos/SOURCES.md`.
 
 ## Run on the demo PC (PowerShell)
@@ -138,7 +139,8 @@ Done on the dev box:
    without fusion and record it in `docs/EVALUATION.md`.
 7. **Known gaps:**
    - No real ceiling-CCTV shop clip.
-   - No indoor fire clip with visible flames.
+   - No indoor fire clip that raises an alarm. FIRESENSE's kitchen fire (posVideo2) stays mostly below 0.5 with the
+     fine-tuned model. The live demo fire clip is `demo_videos/fire/yard_cctv_fire.avi` (outdoor CCTV).
    - This machine's OpenCV build may lack H.264, so evidence clips can fall back to `.webm`.
    - Stock OSNet confuses people on CAVIAR's small crops (same camera, different people sharing an ID).
      The GPU fine-tune (item 1) is the fix; do not hand-tune thresholds.

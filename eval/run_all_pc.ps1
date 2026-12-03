@@ -21,15 +21,15 @@
   the dev box or fetch the public sets with eval\fetch_datasets.py.
 
     step            time     needs
-    detect          3-6 min  demo_videos\caviar (videos + GT xml); yolo11m/yolo11s/yolov8n weights
-    track           5-10 min demo_videos\caviar; pip trackeval (eval\requirements.txt)
+    detect          3-6 min  datasets\caviar (videos + GT xml); yolo11m/yolo11s/yolov8n weights
+    track           5-10 min datasets\caviar; pip trackeval (eval\requirements.txt)
     reid            2-4 min  datasets\market1501             (fetch_datasets.py market1501)
-    caviar          2-5 min  datasets\caviar_reid_crops (or demo_videos\caviar to build it)
-    crowd           2-4 min  demo_videos\mall\mall_dataset
+    caviar          2-5 min  datasets\caviar_reid_crops (or datasets\caviar to build it)
+    crowd           2-4 min  datasets\mall\mall_dataset
     emotion         1-3 min  datasets\fer2013                (fetch_datasets.py fer2013)
     demographics    2-5 min  datasets\fairface\validation-0.25.parquet (copy from the dev box)
-    fire            8-15 min datasets\dfire (fetch_datasets.py dfire) + demo_videos\caviar negatives
-    synopsis        10-20min demo_videos\caviar (all corridor sequences, ~24 min of video)
+    fire            8-15 min datasets\dfire (fetch_datasets.py dfire) + datasets\caviar negatives
+    synopsis        10-20min datasets\caviar (all corridor sequences, ~24 min of video)
     search_latency  5-10 min Postgres + pgvector running (scripts\start-infra.ps1), backend\.env
     throughput      ~3 min   backend running on -BackendUrl with 4 file cameras streaming
     adversarial     3-8 min  datasets\coco_val2017_person (downloads the 500-image subset if missing);
@@ -83,15 +83,15 @@ if (Test-Path (Join-Path $Repo "backend\model_weight\osnet_ain_x1_0_omnitrack.pt
 
 # name, script, extra args, required paths (relative to backend\storage)
 $Steps = @(
-    @{ Name = "detect";         Script = "eval\detect.py";         Args = @();             Needs = @("demo_videos\caviar") },
-    @{ Name = "track";          Script = "eval\track.py";          Args = @();             Needs = @("demo_videos\caviar") },
+    @{ Name = "detect";         Script = "eval\detect.py";         Args = @();             Needs = @("datasets\caviar") },
+    @{ Name = "track";          Script = "eval\track.py";          Args = @();             Needs = @("datasets\caviar") },
     @{ Name = "reid";           Script = "eval\reid.py";           Args = @();             Needs = @("datasets\market1501") },
-    @{ Name = "caviar";         Script = "eval\reid_caviar.py";    Args = $caviarArgs;     Needs = @("demo_videos\caviar") },
-    @{ Name = "crowd";          Script = "eval\crowd.py";          Args = @();             Needs = @("demo_videos\mall\mall_dataset") },
+    @{ Name = "caviar";         Script = "eval\reid_caviar.py";    Args = $caviarArgs;     Needs = @("datasets\caviar") },
+    @{ Name = "crowd";          Script = "eval\crowd.py";          Args = @();             Needs = @("datasets\mall\mall_dataset") },
     @{ Name = "emotion";        Script = "eval\emotion.py";        Args = @();             Needs = @("datasets\fer2013") },
     @{ Name = "demographics";   Script = "eval\demographics.py";   Args = @();             Needs = @("datasets\fairface\validation-0.25.parquet") },
-    @{ Name = "fire";           Script = "eval\fire.py";           Args = @();             Needs = @("datasets\dfire", "demo_videos\caviar") },
-    @{ Name = "synopsis";       Script = "eval\synopsis.py";       Args = @();             Needs = @("demo_videos\caviar") },
+    @{ Name = "fire";           Script = "eval\fire.py";           Args = @();             Needs = @("datasets\dfire", "datasets\caviar") },
+    @{ Name = "synopsis";       Script = "eval\synopsis.py";       Args = @();             Needs = @("datasets\caviar") },
     @{ Name = "search_latency"; Script = "eval\search_latency.py"; Args = @();             Needs = @() },
     @{ Name = "throughput";     Script = "eval\throughput.py";     Args = @("--url", $BackendUrl, "--hardware-note", "RTX 3060 Ti demo PC (Ryzen 5 5600, 16 GB)"); Needs = @() },
     @{ Name = "adversarial";    Script = "eval\adversarial.py";    Args = @("--images", "50"); Needs = @() },

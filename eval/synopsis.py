@@ -39,7 +39,7 @@ MANIFEST = "caviar_synopsis_corridor"
 def build_manifest() -> dict:
     seqs = caviar.sequences()
     if not seqs:
-        raise SystemExit("No CAVIAR sequences in backend/storage/demo_videos/caviar/ - copy them from the dev box")
+        raise SystemExit("No CAVIAR sequences in backend/storage/datasets/caviar/ - copy them from the dev box")
     return {
         "dataset": "CAVIAR corridor camera, every sequence concatenated in name order",
         "split": "all",
