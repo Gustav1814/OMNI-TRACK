@@ -15,7 +15,7 @@ What it does
 2. Drives the real frontend in Microsoft Edge (Playwright, 1600x900, video recorded) through the
    Phase 6 demo script of docs/REMEDIATION_PLAN.md: live view, cross-camera Re-ID, person search,
    zones (dwell, queue length), footfall, fire alarm raised and cleared, video synopsis,
-   Evaluation page, audit-chain verification.
+   audit-chain verification.
 3. Writes backend/storage/demo_recording/<timestamp>/:
      omnitrack_demo.webm, screenshots/NN_<scene-id>[-tag].png, scenes.json, run.json.
    Every value under "numbers" in scenes.json is text read from the page DOM, exactly as shown.
@@ -36,7 +36,7 @@ Uses the system Edge (channel="msedge"); it never downloads browsers.
 Audit tamper scene
 ------------------
 The recorder never modifies the database. It runs "Verify chain" on System -> Activity log and shows
-the measured tamper-detection rate on the Evaluation page (eval/audit_chain). To demo tampering live,
+the measured tamper-detection rate is in docs/EVALUATION.md (eval/audit_chain). To demo tampering live,
 the operator can do it by hand, on a throw-away row, and MUST restore it:
     1. In psql:  SELECT id, description FROM audit_logs ORDER BY id DESC LIMIT 1;   (note both values)
     2.           UPDATE audit_logs SET description = description || ' (edited)' WHERE id = <id>;
@@ -70,7 +70,8 @@ STATE_FILE = OUT_ROOT / "record_demo_state.json"
 SYNOPSIS_DIR = BACKEND / "exports" / "synopsis"
 
 VIEW_W, VIEW_H = 1600, 900
-MAX_LIVE_CAMERAS = 4          # GPU limit on the demo PC (RTX 3060 Ti 8 GB)
+MAX_LIVE_CAMERAS = 2          # never more than 2 feeds at once, so no frames are dropped
+DEMO_FPS = 12                 # frames analysed per second per feed (2 feeds; measured headroom 20.6 FPS x 4)
 NAME_PREFIX = "Demo - "
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -87,13 +88,13 @@ CAMERAS: Dict[str, Dict[str, Any]] = {
         "name": NAME_PREFIX + "Room camera A (EPFL)",
         "source": "epfl/4p-c0.avi",
         "wh": (360, 288), "fps": 25.0, "zone": "room_a", "camera_type": "general",
-        "location": "Shared room - view A", "specialists": "", "loop": False,
+        "location": "Shared room - view A", "specialists": "", "loop": False, "reid": True,
     },
     "cav_front": {
         "name": NAME_PREFIX + "Room camera B (EPFL)",
         "source": "epfl/4p-c1.avi",
         "wh": (360, 288), "fps": 25.0, "zone": "room_b", "camera_type": "general",
-        "location": "Shared room - view B", "specialists": "", "loop": False,
+        "location": "Shared room - view B", "specialists": "", "loop": False, "reid": True,
     },
     # Real store CCTV. queue-1 is the owner's clip; real_store/* are UCF-Crime store cameras
     # (python eval/fetch_datasets.py ucf_store), 320x240, 30 fps.
@@ -447,7 +448,9 @@ def start_feeds(api: Api, keys: List[str], ids: Dict[str, int]) -> List[str]:
         spec = CAMERAS[key]
         api.post(f"/api/detection/start/{cid}", params={
             "source": spec["source"], "stream_type": "file", "zone": spec["zone"],
-            "model_mode": "auto", "enable_reid": "true", "tracker": "bytetrack",
+            "model_mode": "auto", "tracker": "bytetrack", "fps": str(DEMO_FPS),
+            # Re-ID only on the cross-camera pair; every other feed uses plain tracking.
+            "enable_reid": "true" if spec.get("reid") else "false",
             "loop": "true" if spec["loop"] else "false",
             "specialists": spec["specialists"],  # extra models on this feed only; fire only on the fire camera
         }, timeout=120)
@@ -650,21 +653,6 @@ METRIC_VALUE_JS = "(label) => {" + JS_CLEAN + r"""
     }
   }
   return null;
-}"""
-
-READ_EVAL_ROW_JS = "() => {" + JS_CLEAN + r"""
-  // The person-search latency row of the Evaluation table, as displayed.
-  const out = {};
-  const td = document.querySelector('[data-testid="value-search_latency"]');
-  if (!td) return out;
-  const tr = td.closest('tr');
-  const title = clean(tr.querySelector('.adm-strong')?.innerText) || 'Person search latency';
-  const cells = [...tr.children];
-  out[`${title} · Measured`] = clean(td.innerText);
-  if (cells[1]) out[`${title} · Target`] = clean(cells[1].innerText);
-  if (cells[3]) out[`${title} · Result`] = clean(cells[3].innerText);
-  if (cells[5]) out[`${title} · Hardware`] = clean(cells[5].innerText);
-  return out;
 }"""
 
 PICK_CROSS_CAMERA_JS = "([a, b]) => {" + JS_CLEAN + r"""
@@ -1079,17 +1067,6 @@ def scene_search(rec: Recorder, gid: Optional[str]) -> None:
             page.locator(".ops-journey").first.scroll_into_view_if_needed()
             rec.dwell(5)
             rec.shot("results", extra_js=[READ_REID_JS], tables=False)
-        # The search latency the jury should quote: measured on the Evaluation page.
-        rec.go("System", "/system/evaluation", "System · Evaluation", tab="Evaluation")
-        rec.wait_js("() => !!document.querySelector('[data-testid=\"value-search_latency\"]')", timeout_s=15,
-                    what="the search-latency row")
-        try:
-            page.get_by_role("button", name=re.compile(r"Person search latency")).first.click(timeout=5000)
-            page.locator("[data-testid='value-search_latency']").first.scroll_into_view_if_needed()
-        except Exception as e:
-            rec.warn(f"could not open the search-latency row: {str(e).splitlines()[0][:120]}")
-        rec.dwell(5)
-        rec.shot("latency", tables=False, extra_js=[READ_EVAL_ROW_JS], dl=".adm-detail .adm-kv")
 
 
 def scene_zones_setup(rec: Recorder, ids: Dict[str, int]) -> None:
@@ -1243,28 +1220,10 @@ def scene_synopsis(rec: Recorder, api: Api, state: Dict[str, Any], args, ids: Di
         rec.shot(dl=".ops-syn-metrics")
 
 
-def scene_evaluation(rec: Recorder) -> None:
-    with rec.scene("evaluation", "Evaluation: measured against the proposal targets",
-                   "Every number comes from eval/results/*.json; criteria not yet measured say so."):
-        page = rec.page
-        rec.go("System", "/system/evaluation", "System · Evaluation", tab="Evaluation")
-        rec.wait_js("() => document.querySelectorAll('[data-testid^=\"value-\"]').length > 0", timeout_s=15,
-                    what="evaluation results")
-        rec.dwell(5)
-        rec.shot("summary", table_keep=["Target", "Measured", "Result", "Hardware"], max_rows=30)
-        try:
-            page.locator("table.data-table").first.scroll_into_view_if_needed()
-            page.mouse.wheel(0, 500)
-        except Exception:
-            pass
-        rec.dwell(6)
-        rec.shot("criteria", tables=False)
-
-
 def scene_audit(rec: Recorder) -> None:
     with rec.scene("audit", "Tamper-evident audit log: chain verified",
                    "Every sign-in and admin change is chained with HMAC-SHA256; Verify re-checks the whole chain "
-                   "and the signed tail anchor. Tamper detection rate: Evaluation, audit_chain."):
+                   "and the signed tail anchor."):
         page = rec.page
         rec.go("System", "/system/activity", "System · Activity log", tab="Activity log")
         rec.wait_js("() => /Chain (intact|broken)/.test(document.querySelector('.adm-feature .pill')?.innerText || '')",
@@ -1466,7 +1425,6 @@ def record(api: Api, args, user: str, password: str) -> Path:
                 between("stopping the store feeds", lambda: stop_feeds(api, PHASE_STORE + PHASE_FIRE, ids))
 
             scene_synopsis(rec, api, state, args, ids)
-            scene_evaluation(rec)
             scene_audit(rec)
             rec.caption("End of demo", "OmniTrack AI")
             rec.dwell(2)

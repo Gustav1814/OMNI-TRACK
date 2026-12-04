@@ -1,5 +1,5 @@
 /**
- * OmniTrack AI — Video Synopsis
+ * OmniTrack AI — Highlights (video synopsis + track highlight reels)
  *
  * Streams a recorded clip through background modelling + object-tube
  * extraction and re-packs the tubes into a shorter WebM (GET /api/synopsis/sources,
@@ -8,12 +8,16 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Play, PlayCircle, X } from 'lucide-react';
+import {
+    Play, PlayCircle, X, Film, Clapperboard, Library, Timer, FileVideo, Layers,
+} from 'lucide-react';
 import { apiErrorMessage, synopsisAPI } from '../services/api';
 import useLivePoll from '../hooks/useLivePoll';
 import useUserRole from '../hooks/useUserRole';
-import { Metric } from '../components/ui';
+import { Gauge } from '../components/ui';
 import HighlightReelTool from '../components/HighlightReelTool';
+import ModuleHead from '../components/ops/ModuleHead';
+import Readout from '../components/ops/Readout';
 
 const STAGES = { queued: 'Queued', background: 'Learning background', tubes: 'Extracting object tubes',
     schedule: 'Scheduling tubes', render: 'Rendering synopsis', done: 'Done' };
@@ -23,6 +27,7 @@ const ratio = (v) => (v == null ? '—' : `${Number(v).toFixed(1)}×`);
 const fmtCreated = (ts) => (ts ? new Date(ts * 1000).toLocaleString(undefined, {
     month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
 }) : '—');
+const numOrNull = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 
 export default function SynopsisPage() {
     const { canOperate } = useUserRole();
@@ -91,69 +96,48 @@ export default function SynopsisPage() {
         : job.status === 'failed' ? 'Last job failed' : 'Idle';
 
     return (
-        <div className="page-scroll">
+        <div className="page-scroll ops-syn">
             <header className="page-header">
                 <div>
-                    <h1 className="page-title">Video synopsis</h1>
+                    <h1 className="page-title">Highlights</h1>
                     <div className="osd-strip ops-head-osd" aria-label="Synopsis status">
                         <span>
-                            <span className={`live-dot ${jobActive ? 'is-warn' : job?.status === 'failed' ? '' : 'is-ok'}`} aria-hidden />
+                            <span className={`live-dot ${jobActive ? 'is-warn' : job?.status === 'failed' ? 'is-bad' : 'is-ok'}`} aria-hidden />
                             <strong>{jobLabel}</strong>
                         </span>
+                        <span>Synopses <strong>{loaded ? items.length : '—'}</strong></span>
+                        <span>Source clips <strong>{Array.isArray(sources) ? srcList.length : '—'}</strong></span>
                     </div>
                 </div>
             </header>
 
-            <section className="ops-top" aria-label="Synopsis summary">
-                {avgRatio != null ? (
-                    <div className="panel panel--feature vf ops-feature">
-                        <div className="panel-body ops-feature-body">
-                            <span className="osd">Average compression</span>
-                            <Metric size="hero" value={avgRatio} decimals={1} unit="×" />
-                            <div className="osd-strip ops-feature-osd">
-                                <span>Across <strong>{ratios.length}</strong> synops{ratios.length === 1 ? 'is' : 'es'}</span>
-                            </div>
-                        </div>
-                    </div>
-                ) : (
-                    <div className="panel ops-feature">
-                        <div className="panel-body ops-feature-body">
-                            <div className="empty-state ops-fill">
-                                <span className="empty-state-title">{loaded ? 'No synopsis yet' : 'Reading the library'}</span>
-                                <span>{loaded ? 'Generate one from a recorded clip to see how much viewing time it saves.' : 'Loading synopses.'}</span>
-                            </div>
-                        </div>
-                    </div>
-                )}
-                <div className="ops-top-kpis">
-                    <div className="kpi-strip">
-                        <Metric label="Synopses" value={loaded ? items.length : null} sub="In the library" />
-                        <Metric label="Viewing time saved" value={items.length ? savedSeconds / 60 : null} decimals={1} unit="min" sub="Original minus synopsis" />
-                        <Metric label="Source clips" value={Array.isArray(sources) ? srcList.length : null} sub="Recordings available" />
-                    </div>
-                </div>
+            <section className="ops-readout-row" aria-label="Synopsis summary">
+                <Readout icon={Library} label="Synopses" value={loaded ? items.length : null} sub="In the library" />
+                <Readout icon={Layers} label="Average compression" value={avgRatio} decimals={1} unit="×"
+                    sub={ratios.length ? `Across ${ratios.length} synops${ratios.length === 1 ? 'is' : 'es'}` : 'No synopsis yet'} />
+                <Readout icon={Timer} label="Viewing time saved" value={items.length ? savedSeconds / 60 : null} decimals={1} unit="min" sub="Original minus synopsis" />
+                <Readout icon={FileVideo} label="Source clips" value={Array.isArray(sources) ? srcList.length : null} sub="Recordings available" />
             </section>
 
-            <div className="ops-split">
-                <section className="panel ops-panel" aria-labelledby="syn-player">
-                    <div className="panel-head">
-                        <div className="ops-min0">
-                            <h2 className="panel-title ops-ellipsis" id="syn-player">{playing ? 'Now showing' : 'Player'}</h2>
-                            <p className="panel-sub ops-ellipsis">
-                                {playing ? (playing.source || playing.filename) : 'Every person and object that appeared, re-timed into one short clip.'}
-                            </p>
-                        </div>
+            <div className="ops-syn-top">
+                <section className="panel ops-panel ops-syn-player" aria-labelledby="syn-player">
+                    <ModuleHead
+                        icon={Film}
+                        id="syn-player"
+                        title={playing ? 'Now showing' : 'Player'}
+                        sub={playing ? (playing.source || playing.filename) : 'Every person and object that appeared, re-timed into one short clip.'}
+                    >
                         {playing ? (
-                            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPlaying(null)}>
+                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPlaying(null)}>
                                 <X size={16} strokeWidth={1.75} /> Close
                             </button>
                         ) : null}
-                    </div>
+                    </ModuleHead>
                     <div className="panel-body ops-col-body">
                         <div className="ops-syn-stage vf vf--on-media">
                             {playing ? (
                                 <video
-                                    key={`${playing.filename}-${playing.cuedOnly ? "cue" : "play"}`}
+                                    key={`${playing.filename}-${playing.cuedOnly ? 'cue' : 'play'}`}
                                     className="ops-syn-video"
                                     src={synopsisAPI.serveUrl(playing.filename)}
                                     controls muted preload="metadata" autoPlay={!playing.cuedOnly}
@@ -170,12 +154,7 @@ export default function SynopsisPage() {
                 </section>
 
                 <section className="panel ops-panel" aria-labelledby="syn-generate">
-                    <div className="panel-head">
-                        <div>
-                            <h2 className="panel-title" id="syn-generate">Generate</h2>
-                            <p className="panel-sub">Runs the streaming synopsis engine on the server.</p>
-                        </div>
-                    </div>
+                    <ModuleHead icon={Clapperboard} id="syn-generate" title="Generate" sub="Runs the streaming synopsis engine on the server." />
                     <div className="panel-body ops-col-body">
                         <div className="form-group">
                             <label className="form-label" htmlFor="syn-source">Source clip</label>
@@ -203,19 +182,22 @@ export default function SynopsisPage() {
                         </button>
                         {!canOperate && <p className="ops-note ops-muted">Only administrators can generate synopses.</p>}
                         {error && <div className="alert-banner danger">{error}</div>}
-                        {job && <JobStatus job={job} onPlay={() => setPlaying(items.find((s) => s.filename === job.filename) || job)} />}
+                        {job ? (
+                            <JobStatus job={job} onPlay={() => setPlaying(items.find((s) => s.filename === job.filename) || job)} />
+                        ) : (
+                            <p className="ops-note ops-muted ops-syn-hint">
+                                The engine learns the empty scene, cuts every moving person into a tube, and packs the tubes
+                                side by side in time. Long quiet recordings shrink the most.
+                            </p>
+                        )}
                     </div>
                 </section>
             </div>
 
             <section className="panel ops-panel" aria-labelledby="syn-library">
-                <div className="panel-head">
-                    <div>
-                        <h2 className="panel-title" id="syn-library">Library</h2>
-                        <p className="panel-sub">Generated synopses, newest first.</p>
-                    </div>
-                    <span className="count-badge">{items.length}</span>
-                </div>
+                <ModuleHead icon={Library} id="syn-library" title="Library" sub="Generated synopses, newest first.">
+                    <span className="ops-tag">{items.length}</span>
+                </ModuleHead>
                 <div className="panel-body ops-col-body">
                     {items.length === 0 ? (
                         <div className="empty-state ops-syn-empty">
@@ -242,15 +224,18 @@ export default function SynopsisPage() {
                                         const active = playing?.filename === s.filename;
                                         return (
                                             <tr key={s.filename} className={active ? 'is-selected' : ''}>
-                                                <td className="ops-syn-src" title={s.filename}>{s.source || s.filename}</td>
-                                                <td className="mono">{s.camera_id ?? '—'}</td>
+                                                <td className="ops-syn-src" title={s.filename}>
+                                                    <span className={`ops-syn-led${active ? ' is-on' : ''}`} aria-hidden />
+                                                    {s.source || s.filename}
+                                                </td>
+                                                <td><span className="ops-tag">Cam {s.camera_id ?? '—'}</span></td>
                                                 <td className="ops-tnum">{fmtCreated(s.created_ts)}</td>
                                                 <td className="num">{secs(m.original_duration)} → {secs(m.synopsis_duration)}</td>
                                                 <td className="num">{m.tubes_kept ?? '—'}</td>
                                                 <td className="num">{ratio(m.compression_ratio)}</td>
                                                 <td className="num">
                                                     <button type="button" className="btn btn-secondary btn-xs" onClick={() => setPlaying(s)} aria-pressed={active}>
-                                                        <Play size={14} strokeWidth={1.75} /> {active ? 'Playing' : 'Play'}
+                                                        <Play size={14} strokeWidth={1.75} /> {active ? 'In player' : 'Play'}
                                                     </button>
                                                 </td>
                                             </tr>
@@ -313,22 +298,34 @@ function JobStatus({ job, onPlay }) {
 }
 
 function Metrics({ m }) {
+    const achieved = numOrNull(m.compression_ratio);
+    const target = numOrNull(m.compression_target);
     const rows = [
         ['Original', m.original_duration != null ? `${secs(m.original_duration)} · ${m.original_frames ?? '—'} frames` : null],
         ['Synopsis', m.synopsis_duration != null ? `${secs(m.synopsis_duration)} · ${m.synopsis_frames ?? '—'} frames` : null],
-        ['Compression', m.compression_ratio != null ? `${ratio(m.compression_ratio)} (target ${m.compression_target != null ? ratio(m.compression_target) : '—'})` : null],
-        ['Object tubes', m.tubes_kept != null ? `${m.tubes_kept} kept of ${m.tubes_detected ?? '—'} detected` : null],
+        ['Tubes kept', m.tubes_kept != null ? `${m.tubes_kept} of ${m.tubes_detected ?? '—'}` : null],
         ['Tubes preserved', m.tubes_preserved_pct != null ? `${m.tubes_preserved_pct}% · ${m.tubes_dropped ?? 0} dropped` : null],
         ['Processing', m.processing_seconds != null ? `${m.processing_seconds} s${m.codec ? ` · ${m.codec}` : ''}` : null],
     ];
     return (
-        <dl className="ops-syn-metrics">
-            {rows.map(([k, v]) => (
-                <div key={k}>
-                    <dt>{k}</dt>
-                    <dd>{v ?? '—'}</dd>
-                </div>
-            ))}
-        </dl>
+        <div className="ops-syn-readout">
+            <div className="ops-syn-gauge">
+                <Gauge
+                    label="Compression"
+                    value={achieved}
+                    max={target}
+                    format={(v) => `${v.toFixed(1)}×`}
+                    sub={achieved == null ? 'Play a synopsis' : target ? `Target ${ratio(target)}` : 'No target recorded'}
+                />
+            </div>
+            <dl className="ops-syn-metrics">
+                {rows.map(([k, v]) => (
+                    <div key={k}>
+                        <dt>{k}</dt>
+                        <dd className={v == null ? 'is-empty' : ''}>{v ?? '—'}</dd>
+                    </div>
+                ))}
+            </dl>
+        </div>
     );
 }

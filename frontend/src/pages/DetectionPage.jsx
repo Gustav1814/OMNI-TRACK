@@ -1,30 +1,32 @@
 /**
- * OmniTrack AI — Detection & Live Surveillance
+ * OmniTrack AI — Live feeds (detection & live surveillance)
  * ────────────────────────────────────────────
- * • Start/stop the multi-camera pipeline.
+ * • Camera wall: one module per feed (name, LED status, live screen, people / tracks / fps).
  * • Add any source: RTSP URL, local file, uploaded clip, webcam index.
- * • Live MJPEG grid with per-camera detection + track counts.
- * • Per-camera recording (start/stop).
+ * • Per-camera recording (start/stop), collapse / maximize / stop per feed.
  * • Focus view: one feed full-screen with its live zone KPIs (Esc closes).
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-    Plus, Upload, Circle, Square, RefreshCw, Focus, X, Flame,
+    Plus, Upload, Circle, Square, RefreshCw, Focus, X, Flame, Cctv, Maximize2, Minimize2,
+    ChevronDown, ChevronUp, Activity, MonitorPlay,
 } from 'lucide-react';
 import {
     detectionAPI, pipelineAPI, footageAPI, modelAPI, zonesAPI, liveStreamUrl, camerasAPI,
 } from '../services/api';
 import useLivePoll from '../hooks/useLivePoll';
 import useWebSocket from '../hooks/useWebSocket';
-import CameraStream from '../components/CameraStream';
-import CameraFrame from '../components/ops/CameraFrame';
-import { Metric } from '../components/ui';
+import CameraFrame, { OsdClock } from '../components/ops/CameraFrame';
+import ModuleHead from '../components/ops/ModuleHead';
+import { Gauge, Metric } from '../components/ui';
 import withViewTransition, { prefersReducedMotion } from '../lib/viewTransition';
 
 const title = (value) => String(value || 'unknown').replace(/[_-]/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
 const filename = (value) => String(value || '').split(/[\\/]/).pop();
+const pad2 = (id) => String(id).padStart(2, '0');
+const numOrNull = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 
 // Per-feed specialist models (backend `specialists` param). Labels are what operators see.
 const SPECIALISTS = [
@@ -32,6 +34,139 @@ const SPECIALISTS = [
     { key: 'product', label: 'Product detection' },
     { key: 'emotion', label: 'Emotion & demographics' },
 ];
+
+/** A hardware key that toggles a setting; its LED lights when on. */
+function KeyToggle({ on, onChange, children }) {
+    return (
+        <button type="button" className="chip ops-key" aria-pressed={on} onClick={() => onChange(!on)}>
+            <span className={`ops-key-led${on ? ' is-on' : ''}`} aria-hidden />
+            {children}
+        </button>
+    );
+}
+
+/** Feed status: LED + text. */
+function FeedState({ state }) {
+    const map = {
+        live: ['pill-danger', 'REC'],
+        ended: ['pill-neutral', 'Ended'],
+        offline: ['pill-warn', 'Offline'],
+        standby: ['pill-neutral', 'Standby'],
+    };
+    const [cls, label] = map[state] || map.standby;
+    return <span className={`pill ${cls} ops-feed-state`}>{label}</span>;
+}
+
+/** One camera on the wall: header (name, area, status, window keys), the screen, a stats footer. */
+function CameraModule({
+    id, camera, zone, stats, live, recording, models,
+    minimized, maximized, onMinimize, onMaximize, onStop, onFocus, onRecord,
+}) {
+    const finished = Boolean(stats.finished);
+    const connected = stats.connected !== false;
+    const state = finished ? 'ended' : connected ? 'live' : 'offline';
+    const name = camera?.name || `Camera ${id}`;
+    const fps = numOrNull(stats.fps ?? stats.fps_actual);
+    const people = numOrNull(live.person_count);
+    const tracks = numOrNull(live.active_tracks);
+    const modelNames = (models?.paths || []).map(filename).filter(Boolean).join(' + ') || filename(models?.label);
+    const icon = { size: 15, strokeWidth: 1.8, 'aria-hidden': true };
+
+    return (
+        <article
+            className={`panel ops-cammod is-${state}${minimized ? ' is-minimized' : ''}${maximized ? ' is-maximized' : ''}`}
+            style={{ viewTransitionName: `feed-${id}` }}
+            aria-label={`${name}, ${state === 'live' ? 'live' : state}`}
+        >
+            <header className="module-head ops-cammod-head">
+                <Cctv size={18} strokeWidth={1.8} aria-hidden />
+                <h3 className="panel-title" title={name}>{name}</h3>
+                <span className="ops-tag">Cam {pad2(id)}</span>
+                {zone ? <span className="ops-tag ops-cammod-zone">{title(zone)}</span> : null}
+                <FeedState state={state} />
+                <span className="ops-cammod-keys">
+                    <button type="button" className="btn btn-secondary btn-xs btn-icon" onClick={onMinimize}
+                        title={minimized ? 'Restore feed' : 'Collapse feed'} aria-label={minimized ? 'Restore feed' : 'Minimize feed'}>
+                        {minimized ? <ChevronDown {...icon} /> : <ChevronUp {...icon} />}
+                    </button>
+                    {!minimized ? (
+                        <button type="button" className="btn btn-secondary btn-xs btn-icon" onClick={onMaximize} aria-pressed={maximized}
+                            title={maximized ? 'Restore feed size' : 'Maximize feed'} aria-label={maximized ? 'Restore feed size' : 'Maximize feed'}>
+                            {maximized ? <Minimize2 {...icon} /> : <Maximize2 {...icon} />}
+                        </button>
+                    ) : null}
+                    <button type="button" className="btn btn-secondary btn-xs btn-icon ops-key-stop" onClick={onStop} title="Stop feed" aria-label="Stop feed">
+                        <X {...icon} />
+                    </button>
+                </span>
+            </header>
+
+            {!minimized ? (
+                <>
+                    <CameraFrame camera={camera || { id }} live={state === 'live'} osd={false} fit="contain" className="ops-cammod-screen">
+                        <span className="ops-screen-osd">
+                            <span className="ops-screen-osd-l">
+                                <span className={`live-dot ${state === 'live' ? 'is-live' : ''}`} aria-hidden />
+                                <strong>{state === 'live' ? 'Live' : state === 'ended' ? 'Last frame' : 'No signal'}</strong>
+                                {recording ? <span className="ops-screen-rec">Saving to disk</span> : null}
+                            </span>
+                            {state === 'live' ? <span className="ops-screen-osd-r"><OsdClock /></span> : null}
+                        </span>
+                    </CameraFrame>
+                    <footer className="ops-cammod-foot">
+                        <dl className="ops-cammod-stats">
+                            <div><dt>People</dt><dd className={people == null ? 'is-empty' : ''}>{people ?? '—'}</dd></div>
+                            <div><dt>Tracks</dt><dd className={tracks == null ? 'is-empty' : ''}>{tracks ?? '—'}</dd></div>
+                            <div><dt>FPS</dt><dd className={fps == null ? 'is-empty' : ''}>{fps != null ? fps.toFixed(1) : '—'}</dd></div>
+                            <div className="ops-cammod-model"><dt>Detector</dt><dd title={modelNames || undefined}>{modelNames || '—'}</dd></div>
+                        </dl>
+                        <span className="ops-cammod-actions">
+                            <button type="button" className="btn btn-secondary btn-xs" onClick={onFocus} title="Full-screen view with live zone figures">
+                                <Focus size={14} strokeWidth={1.75} aria-hidden /> Focus
+                            </button>
+                            <button
+                                type="button"
+                                className={`btn btn-secondary btn-xs ops-key-rec${recording ? ' is-on' : ''}`}
+                                onClick={onRecord}
+                                aria-pressed={recording}
+                            >
+                                {recording ? <Square size={13} strokeWidth={1.75} aria-hidden /> : <Circle size={13} strokeWidth={1.75} aria-hidden />}
+                                {recording ? 'Stop' : 'Record'}
+                            </button>
+                        </span>
+                    </footer>
+                </>
+            ) : (
+                <div className="ops-cammod-mini osd-strip">
+                    <span>People <strong>{people ?? '—'}</strong></span>
+                    <span>Tracks <strong>{tracks ?? '—'}</strong></span>
+                    <span>FPS <strong>{fps != null ? fps.toFixed(1) : '—'}</strong></span>
+                </div>
+            )}
+        </article>
+    );
+}
+
+/** A configured camera with no feed running: its latest frame, on standby. */
+function StandbyModule({ camera }) {
+    const name = camera.name || `Camera ${camera.id}`;
+    return (
+        <article className="panel ops-cammod is-standby" aria-label={`${name}, standby`}>
+            <header className="module-head ops-cammod-head">
+                <Cctv size={18} strokeWidth={1.8} aria-hidden />
+                <h3 className="panel-title" title={name}>{name}</h3>
+                <span className="ops-tag">Cam {pad2(camera.id)}</span>
+                <FeedState state="standby" />
+            </header>
+            <CameraFrame camera={camera} live={false} osd={false} fit="contain" className="ops-cammod-screen">
+                <span className="ops-screen-osd">
+                    <span className="ops-screen-osd-l"><span className="live-dot" aria-hidden /><strong>Last frame</strong></span>
+                </span>
+            </CameraFrame>
+            {camera.location ? <footer className="ops-cammod-foot ops-cammod-foot--note">{camera.location}</footer> : null}
+        </article>
+    );
+}
 
 export default function DetectionPage() {
     const [form, setForm] = useState({
@@ -43,7 +178,7 @@ export default function DetectionPage() {
         enableReid: true,
         loop: false,
         // Extra models for this feed only. Off by default: a feed only raises fire alerts
-        // when fire watch is ticked for it.
+        // when fire watch is on for it.
         fire: false,
         product: false,
         emotion: false,
@@ -68,7 +203,7 @@ export default function DetectionPage() {
     const { data: footage, refresh: refreshFootage } = useLivePoll(
         () => footageAPI.list(), { intervalMs: 10000 }
     );
-    // Configured cameras: shown as standby frames (latest snapshot) while no feed runs.
+    // Configured cameras: names for the wall, and standby frames (latest snapshot) while no feed runs.
     const { data: cameraList } = useLivePoll(() => camerasAPI.list(), { intervalMs: 30000 });
     // One person detector for every feed, chosen from evaluation (backend settings).
     const { data: currentModel } = useLivePoll(
@@ -100,6 +235,8 @@ export default function DetectionPage() {
         return [];
     }, [detStatus, pipeState]);
 
+    const cams = Array.isArray(cameraList) ? cameraList : [];
+    const camById = (id) => cams.find((c) => String(c.id) === String(id));
     const cameraStats = detStatus?.camera_stats || {};
     const cameraZones = pipeState?.cameras?.zones || {};
     const cameraModels = pipeState?.cameras?.models || {};
@@ -118,6 +255,10 @@ export default function DetectionPage() {
             return `Feed ${cameraId}: ${names.join(' + ') || filename(info?.label) || 'person detector'}`;
         })
         .join(' | ');
+    const statOf = (id) => cameraStats[id] || cameraStats[String(id)] || {};
+    const liveCount = activeCameras.filter((id) => { const s = statOf(id); return s.connected !== false && !s.finished; }).length;
+    const endedCount = activeCameras.filter((id) => statOf(id).finished).length;
+    const maxFeeds = numOrNull(pipeState?.cameras?.max);
 
     const toggleMinimizedFeed = (id) => withViewTransition(() => {
         setMinimizedFeeds((prev) => {
@@ -218,16 +359,17 @@ export default function DetectionPage() {
 
     const running = pipeState?.state === 'running';
     const ic = { size: 16, strokeWidth: 1.75, 'aria-hidden': true };
+    const standby = activeCameras.length === 0 && cams.length > 0;
 
     return (
         <div className="page-scroll ops-det">
             <header className="page-header">
                 <div>
-                    <h1 className="page-title">Video feeds</h1>
+                    <h1 className="page-title">Live feeds</h1>
                     <div className="osd-strip ops-head-osd" aria-label="Session status">
                         <span>
                             <span className={`live-dot ${running ? 'is-live' : pipeState ? 'is-warn' : ''}`} aria-hidden />
-                            <strong>{pipeState ? (running ? 'Live' : (pipeState.state || 'Idle')) : 'Connecting'}</strong>
+                            <strong>{pipeState ? (running ? 'Live' : title(pipeState.state || 'Idle')) : 'Connecting'}</strong>
                         </span>
                         <span>Feeds <strong>{activeCameras.length}</strong></span>
                         <span>Rec <strong>{recordingIds.size}</strong></span>
@@ -240,111 +382,77 @@ export default function DetectionPage() {
             {notice && <div className="alert-banner info">{notice}</div>}
 
             <section className="ops-det-wall" aria-label="Active feeds">
-                <div className="section-head">
-                    <h2 className="section-title">Active feeds</h2>
-                    <span className="count-badge">{activeCameras.length}</span>
+                <div className="ops-wall-head">
+                    <div className="module-head">
+                        <MonitorPlay size={18} strokeWidth={1.8} aria-hidden />
+                        <h2 className="section-title">{standby ? 'Cameras on standby' : 'Camera wall'}</h2>
+                    </div>
+                    <span className="osd-strip ops-wall-osd">
+                        {standby ? (
+                            <span>Cameras <strong>{cams.length}</strong></span>
+                        ) : activeCameras.length ? (
+                            <>
+                                <span><span className={`live-dot ${liveCount ? 'is-live' : ''}`} aria-hidden />Live <strong>{liveCount}</strong></span>
+                                {endedCount ? <span>Ended <strong>{endedCount}</strong></span> : null}
+                                <span>Tracker <strong>{trackerLabel}</strong></span>
+                            </>
+                        ) : null}
+                    </span>
                 </div>
                 {activeCameras.length === 0 ? (
-                    Array.isArray(cameraList) && cameraList.length ? (
+                    standby ? (
                         <>
                             <p className="ops-note ops-muted">No feed is being analysed. These are the latest frames from your cameras; add a feed below to go live.</p>
-                            <div className="ops-camera-grid">
-                                {cameraList.map((cam) => (
-                                    <CameraFrame key={cam.id} camera={cam} live={false} />
-                                ))}
+                            <div className="ops-wall ops-wall--standby">
+                                {cams.map((cam) => <StandbyModule key={cam.id} camera={cam} />)}
                             </div>
                         </>
                     ) : (
-                        <div className="empty-state ops-det-empty">
-                            <span className="empty-state-title">No active feeds</span>
-                            <span>Upload a clip or enter a stream below, then add it as a feed.</span>
+                        <div className="panel ops-wall-empty">
+                            <div className="empty-state ops-det-empty">
+                                <span className="empty-state-title">{cameraList ? 'No active feeds' : 'Reading the camera wall'}</span>
+                                <span>{cameraList ? 'Upload a clip or enter a stream below, then add it as a feed.' : 'Loading cameras and feeds.'}</span>
+                            </div>
                         </div>
                     )
                 ) : (
-                    <div ref={gridRef} className={`ops-det-grid ${maximizedFeed ? 'has-maximized-feed' : ''}`}>
-                        {activeCameras.map((id) => {
-                            const s = cameraStats[id] || cameraStats[String(id)] || {};
-                            const live = cameraLive[id] || cameraLive[String(id)] || {};
-                            const isRecording = recordingIds.has(id);
-                            const isMinimized = minimizedFeeds.has(id);
-                            const isMaximized = maximizedFeed === id;
-                            const models = cameraModels[id] || cameraModels[String(id)];
-                            const modelNames = (models?.paths || []).map(filename).filter(Boolean).join(' + ') || filename(models?.label);
-                            return (
-                                <div
-                                    key={id}
-                                    className={`ops-det-tile${isMinimized ? ' is-minimized' : ''}${isMaximized ? ' is-maximized' : ''}`}
-                                    style={{ viewTransitionName: `feed-${id}` }}
-                                >
-                                    <div className={isMinimized ? 'ops-det-media' : 'ops-det-media vf vf--on-media'}>
-                                        <CameraStream
-                                            cameraId={id}
-                                            label={`Camera ${id}`}
-                                            zone={cameraZones[id] || cameraZones[String(id)]}
-                                            fps={s.fps ?? s.fps_actual}
-                                            connected={s.connected !== false}
-                                            finished={Boolean(s.finished)}
-                                            detectionCount={live.person_count}
-                                            trackCount={live.active_tracks}
-                                            minimized={isMinimized}
-                                            maximized={isMaximized}
-                                            onMinimize={() => toggleMinimizedFeed(id)}
-                                            onMaximize={() => toggleMaximizedFeed(id)}
-                                            onClose={() => stopCamera(id)}
-                                        />
-                                    </div>
-                                    {!isMinimized && (
-                                        <div className="ops-det-tile-bar">
-                                            <div className="osd-strip ops-det-tile-osd">
-                                                <span>Cam <strong>{String(id).padStart(2, '0')}</strong></span>
-                                                {isRecording ? <span><span className="live-dot is-live" aria-hidden /><strong>Rec</strong></span> : null}
-                                                {modelNames ? <span className="ops-det-tile-model" title={modelNames}>{modelNames}</span> : null}
-                                            </div>
-                                            <div className="ops-det-tile-actions">
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-ghost btn-xs"
-                                                    onClick={() => setFocusFeed(id)}
-                                                    title="Full-screen view with live zone figures"
-                                                >
-                                                    <Focus size={14} strokeWidth={1.75} aria-hidden /> Focus
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={`btn ${isRecording ? 'btn-danger' : 'btn-ghost'} btn-xs`}
-                                                    onClick={() => toggleRecord(id)}
-                                                    aria-pressed={isRecording}
-                                                >
-                                                    {isRecording ? <Square size={14} strokeWidth={1.75} aria-hidden /> : <Circle size={14} strokeWidth={1.75} aria-hidden />}
-                                                    {isRecording ? 'Stop' : 'Record'}
-                                                </button>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        })}
+                    <div ref={gridRef} className={`ops-wall ops-det-grid${maximizedFeed ? ' has-maximized-feed' : ''}`}>
+                        {activeCameras.map((id) => (
+                            <CameraModule
+                                key={id}
+                                id={id}
+                                camera={camById(id)}
+                                zone={cameraZones[id] || cameraZones[String(id)]}
+                                stats={statOf(id)}
+                                live={cameraLive[id] || cameraLive[String(id)] || {}}
+                                recording={recordingIds.has(id)}
+                                models={cameraModels[id] || cameraModels[String(id)]}
+                                minimized={minimizedFeeds.has(id)}
+                                maximized={maximizedFeed === id}
+                                onMinimize={() => toggleMinimizedFeed(id)}
+                                onMaximize={() => toggleMaximizedFeed(id)}
+                                onStop={() => stopCamera(id)}
+                                onFocus={() => setFocusFeed(id)}
+                                onRecord={() => toggleRecord(id)}
+                            />
+                        ))}
                     </div>
                 )}
             </section>
 
-            <div className="ops-split">
-                <section className="panel" aria-label="Add a feed">
+            <div className="ops-split ops-det-lower">
+                <section className="panel ops-panel" aria-labelledby="det-add">
+                    <ModuleHead icon={Plus} id="det-add" title="Add a feed" sub="Run an uploaded clip as a virtual camera, or connect a live source.">
+                        <label className="btn btn-secondary btn-sm ops-upload-btn">
+                            <Upload {...ic} />
+                            <span>Upload video</span>
+                            <input
+                                type="file" accept="video/*" hidden
+                                onChange={(e) => uploadClip(e.target.files)}
+                            />
+                        </label>
+                    </ModuleHead>
                     <div className="panel-body">
-                        <div className="panel-head">
-                            <div>
-                                <h2 className="panel-title">Add a feed</h2>
-                                <div className="panel-sub">Run an uploaded clip as a virtual camera, or connect a live source.</div>
-                            </div>
-                            <label className="btn btn-secondary btn-sm ops-upload-btn">
-                                <Upload {...ic} />
-                                <span>Upload video</span>
-                                <input
-                                    type="file" accept="video/*" hidden
-                                    onChange={(e) => uploadClip(e.target.files)}
-                                />
-                            </label>
-                        </div>
                         <form onSubmit={addCamera} className="ops-form">
                             <div className="ops-form-grid">
                                 <div className="form-group">
@@ -421,60 +529,44 @@ export default function DetectionPage() {
                                         />
                                     )}
                                 </div>
+                                <div className="form-group">
+                                    <label className="form-label" htmlFor="det-tracker">Tracker</label>
+                                    <select
+                                        id="det-tracker"
+                                        className="form-select"
+                                        value={form.tracker}
+                                        onChange={(e) => setForm({ ...form, tracker: e.target.value })}
+                                    >
+                                        <option value="bytetrack">ByteTrack (default, best on CCTV corridors)</option>
+                                        <option value="botsort">BoT-SORT (slightly better in crowded aisles)</option>
+                                    </select>
+                                </div>
+                                <fieldset className="ops-keys-field">
+                                    <legend className="form-label">Feed options</legend>
+                                    <div className="ops-keys">
+                                        <KeyToggle on={form.enableReid} onChange={(v) => setForm({ ...form, enableReid: v })}>Re-ID on this feed</KeyToggle>
+                                        {form.streamType === 'file' && (
+                                            <KeyToggle on={form.loop} onChange={(v) => setForm({ ...form, loop: v })}>Loop video</KeyToggle>
+                                        )}
+                                    </div>
+                                </fieldset>
                             </div>
 
-                            <div className="ops-form-checks">
-                                <label className="ops-check">
-                                    <input
-                                        type="checkbox"
-                                        checked={form.enableReid}
-                                        onChange={(e) => setForm({ ...form, enableReid: e.target.checked })}
-                                    />
-                                    <span>Re-ID on this feed</span>
-                                </label>
-                                {form.streamType === 'file' && (
-                                    <label className="ops-check">
-                                        <input
-                                            type="checkbox"
-                                            checked={form.loop}
-                                            onChange={(e) => setForm({ ...form, loop: e.target.checked })}
-                                        />
-                                        <span>Loop when the video ends</span>
-                                    </label>
-                                )}
-                            </div>
-
-                            <div className="form-group">
-                                <label className="form-label" htmlFor="det-tracker">Tracker</label>
-                                <select
-                                    id="det-tracker"
-                                    className="form-select"
-                                    value={form.tracker}
-                                    onChange={(e) => setForm({ ...form, tracker: e.target.value })}
-                                >
-                                    <option value="bytetrack">ByteTrack (default, best on CCTV corridors)</option>
-                                    <option value="botsort">BoT-SORT (slightly better in crowded aisles)</option>
-                                </select>
-                            </div>
-
-                            <fieldset className="ops-form-checks" aria-describedby="det-specialists-hint">
+                            <fieldset className="ops-keys-field" aria-describedby="det-specialists-hint">
                                 <legend className="form-label">Extra models on this feed</legend>
-                                {SPECIALISTS.map((s) => (
-                                    <label key={s.key} className="ops-check">
-                                        <input
-                                            type="checkbox"
-                                            checked={form[s.key]}
-                                            onChange={(e) => setForm({ ...form, [s.key]: e.target.checked })}
-                                        />
-                                        <span>{s.label}</span>
-                                    </label>
-                                ))}
+                                <div className="ops-keys">
+                                    {SPECIALISTS.map((s) => (
+                                        <KeyToggle key={s.key} on={form[s.key]} onChange={(v) => setForm({ ...form, [s.key]: v })}>
+                                            {s.label}
+                                        </KeyToggle>
+                                    ))}
+                                </div>
                             </fieldset>
 
                             <div className="ops-form-foot">
                                 <p className="form-hint" id="det-specialists-hint">
                                     Person detector <span className="mono">{personModel}</span> always runs. Extra models run
-                                    only on feeds where they are ticked: a feed without fire watch never raises fire alerts.
+                                    only on feeds where they are on: a feed without fire watch never raises fire alerts.
                                 </p>
                                 <button type="submit" className="btn btn-primary" disabled={busy}>
                                     <Plus {...ic} /> Add feed
@@ -484,14 +576,24 @@ export default function DetectionPage() {
                     </div>
                 </section>
 
-                <section className="panel" aria-label="Session">
-                    <div className="panel-body">
-                        <div className="panel-head">
-                            <h2 className="panel-title">Session</h2>
+                <section className="panel ops-panel" aria-labelledby="det-session">
+                    <ModuleHead icon={Activity} id="det-session" title="Session" sub="This pipeline run">
+                        <span className={`pill ${running ? 'pill-danger' : pipeState ? 'pill-warn' : 'pill-neutral'}`}>
+                            {pipeState ? (running ? 'Running' : title(pipeState.state || 'Idle')) : 'Connecting'}
+                        </span>
+                    </ModuleHead>
+                    <div className="panel-body ops-session">
+                        <div className="ops-session-gauge">
+                            <Gauge
+                                label="Feeds in use"
+                                value={pipeState ? activeCameras.length : null}
+                                max={maxFeeds}
+                                sub={maxFeeds
+                                    ? `${liveCount} live${endedCount ? ` · ${endedCount} ended` : ''} · up to ${maxFeeds} at once`
+                                    : 'Feed limit not reported'}
+                            />
                         </div>
                         <ul className="ops-status-list">
-                            <Row label="State" value={pipeState?.state || 'idle'} />
-                            <Row label="Total feeds" value={pipeState?.cameras?.total ?? activeCameras.length} />
                             <Row label="Frames processed" value={pipeState ? totalFramesProcessed.toLocaleString() : '—'} />
                             <Row label="People detections" value={processingStatus.total_detections_processed != null ? Number(processingStatus.total_detections_processed).toLocaleString() : '—'} />
                             <Row label="Cross-feed identities" value={pipeState?.ai_modules?.reid?.unique_identities ?? '—'} />
@@ -506,8 +608,9 @@ export default function DetectionPage() {
             {focusFeed != null && (
                 <FocusView
                     cameraId={focusFeed}
+                    cameraName={camById(focusFeed)?.name}
                     zoneLabel={cameraZones[focusFeed] || cameraZones[String(focusFeed)]}
-                    stats={cameraStats[focusFeed] || cameraStats[String(focusFeed)] || {}}
+                    stats={statOf(focusFeed)}
                     live={cameraLive[focusFeed] || cameraLive[String(focusFeed)] || {}}
                     isActive={activeCameras.includes(focusFeed)}
                     onClose={() => setFocusFeed(null)}
@@ -529,7 +632,7 @@ const fmtSecs = (v) => {
 const LEVEL_TONE = { critical: 'danger', high: 'warn', moderate: 'info' };
 
 /** Full-screen single-feed monitor: big live stream + live zone KPIs from /api/zones/live. */
-function FocusView({ cameraId, zoneLabel, stats, live, isActive, onClose }) {
+function FocusView({ cameraId, cameraName, zoneLabel, stats, live, isActive, onClose }) {
     const [snap, setSnap] = useState(null);
     const [error, setError] = useState(null);
     const [streamKey, setStreamKey] = useState(() => Date.now());
@@ -580,6 +683,7 @@ function FocusView({ cameraId, zoneLabel, stats, live, isActive, onClose }) {
     const lanes = Array.isArray(snap?.lanes) ? snap.lanes : [];
     const fire = snap?.fire || null;
     const fps = stats.fps ?? stats.fps_actual;
+    const live_ = isActive && !streamFailed;
 
     const toNum = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 
@@ -587,18 +691,17 @@ function FocusView({ cameraId, zoneLabel, stats, live, isActive, onClose }) {
         <div className="ops-focus-backdrop" role="presentation">
             <div className="ops-focus" role="dialog" aria-modal="true" aria-label={`Camera ${cameraId} focus view`} tabIndex={-1} ref={dialogRef}>
                 <header className="ops-focus-head">
-                    <div className="osd-strip ops-focus-osd">
-                        <span>
-                            <span className={`live-dot ${isActive && !streamFailed ? 'is-live' : ''}`} aria-hidden />
-                            <strong>Camera {String(cameraId).padStart(2, '0')}</strong>
-                        </span>
-                        {zoneLabel && <span>Zone <strong>{zoneLabel}</strong></span>}
-                        {fps != null && <span>FPS <strong>{fmtNum(fps, 1)}</strong></span>}
-                        {!isActive && <span className="ops-osd-warn">Feed stopped</span>}
+                    <div className="module-head ops-focus-title">
+                        <Cctv size={18} strokeWidth={1.8} aria-hidden />
+                        <h2 className="panel-title">{cameraName || `Camera ${cameraId}`}</h2>
+                        <span className="ops-tag">Cam {pad2(cameraId)}</span>
+                        {zoneLabel ? <span className="ops-tag ops-hide-sm">{title(zoneLabel)}</span> : null}
+                        <span className={`pill ${live_ ? 'pill-danger' : 'pill-neutral'}`}>{live_ ? 'REC' : isActive ? 'No signal' : 'Feed stopped'}</span>
                     </div>
                     <div className="ops-focus-actions">
+                        {fps != null && <span className="osd-strip ops-hide-sm"><span>FPS <strong>{fmtNum(fps, 1)}</strong></span></span>}
                         <span className="osd ops-hide-sm">Esc to close</span>
-                        <button type="button" className="fp-icon-btn" onClick={onClose} aria-label="Close focus view"><X size={16} strokeWidth={1.75} /></button>
+                        <button type="button" className="btn btn-secondary btn-sm btn-icon" onClick={onClose} aria-label="Close focus view"><X size={16} strokeWidth={1.75} /></button>
                     </div>
                 </header>
 
@@ -614,6 +717,12 @@ function FocusView({ cameraId, zoneLabel, stats, live, isActive, onClose }) {
                         ) : (
                             <img src={streamUrl} alt={`Camera ${cameraId} live`} className="ops-focus-stream" onError={() => setStreamFailed(true)} />
                         )}
+                        {live_ ? (
+                            <span className="ops-screen-osd">
+                                <span className="ops-screen-osd-l"><span className="live-dot is-live" aria-hidden /><strong>Live</strong></span>
+                                <span className="ops-screen-osd-r"><OsdClock /></span>
+                            </span>
+                        ) : null}
                     </div>
 
                     <aside className="ops-focus-pane">

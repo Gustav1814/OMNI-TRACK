@@ -13,7 +13,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Images, RefreshCw } from 'lucide-react';
+import { BellRing, ChevronLeft, ChevronRight, Images, RefreshCw } from 'lucide-react';
 import { alertsAPI, apiErrorMessage } from '../services/api';
 import useUserRole from '../hooks/useUserRole';
 import useWebSocket from '../hooks/useWebSocket';
@@ -24,6 +24,7 @@ import AlertFilters, {
 import AlertList, { alertKey } from '../components/alerts/AlertList';
 import AlertEvidenceModal from '../components/alerts/AlertEvidenceModal';
 import { notifyAlertsChanged, useStoreTimezone } from '../components/alerts/alertFormat';
+import ModuleHead from '../components/ops/ModuleHead';
 
 const PAGE_SIZE = 50;
 const POLL_MS = 15000;
@@ -175,7 +176,10 @@ export default function AlertsPage({ embedded = false }) {
                 <span className={`live-dot ${wsOpen ? 'is-ok' : 'is-warn'}`} aria-hidden />
                 <strong>{wsOpen ? 'Live' : 'Reconnecting'}</strong>
             </span>
-            <span>Open <strong>{facets?.unacked != null ? Number(facets.unacked).toLocaleString() : '—'}</strong></span>
+            <span>
+                <span className={`live-dot ${facets?.unacked ? 'is-bad' : ''}`} aria-hidden />
+                Open <strong>{facets?.unacked != null ? Number(facets.unacked).toLocaleString() : '—'}</strong>
+            </span>
             <span>Showing <strong>{data ? total.toLocaleString() : '—'}</strong></span>
             {tz ? <span>Store time <strong>{tz}</strong></span> : null}
         </div>
@@ -215,16 +219,16 @@ export default function AlertsPage({ embedded = false }) {
             </div>
 
             <section className="panel ops-panel" aria-labelledby="alerts-history">
-                <div className="panel-head">
-                    <div>
-                        <h2 className="panel-title" id="alerts-history">Alert history</h2>
-                        <p className="panel-sub">
-                            {total
-                                ? `${from.toLocaleString()}–${to.toLocaleString()} of ${total.toLocaleString()}, newest first`
-                                : 'Newest first'}
-                        </p>
-                    </div>
-                </div>
+                <ModuleHead
+                    icon={BellRing}
+                    id="alerts-history"
+                    title="Alert history"
+                    sub={total
+                        ? `${from.toLocaleString()}–${to.toLocaleString()} of ${total.toLocaleString()}, newest first. Select a row for its evidence.`
+                        : 'Newest first. Select a row for its evidence.'}
+                >
+                    {data ? <span className="ops-tag">{total.toLocaleString()}</span> : null}
+                </ModuleHead>
                 <div className="panel-body ops-col-body">
                     <AlertFilters filters={filters} onChange={changeFilters} facets={facets} onReset={resetFilters} />
 

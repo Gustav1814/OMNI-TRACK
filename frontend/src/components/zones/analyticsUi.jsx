@@ -3,11 +3,12 @@
  * Everything renders "—" for null: a missing measurement is never shown as 0.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Cctv } from 'lucide-react';
 import Metric from '../ui/Metric';
 import { zonesAPI } from '../../services/api';
+import { token, withAlpha } from '../../lib/tokens';
 
 export const DASH = '—';
 
@@ -50,6 +51,9 @@ export function pctMetric(fraction, decimals = 0) {
     return isNum(fraction) ? { value: fraction * 100, unit: '%', decimals } : { value: null, unit: undefined, decimals };
 }
 
+/** Keeps "48 s" / "12 %" on one line inside SVG chart labels (Recharts wraps on spaces). */
+export const nb = (v) => String(v).replace(/ /g, ' ');
+
 export const hourLabel = (h) => (isNum(h) ? `${String(h).padStart(2, '0')}:00` : DASH);
 
 export function fmtTime(iso, withDate = false) {
@@ -69,7 +73,7 @@ export const WINDOWS = [
     { value: '168', label: '7 days' },
 ];
 
-/** Segmented pills: real buttons with aria-pressed. Active = ink fill (base .seg). */
+/** Segmented keys: real buttons with aria-pressed. Active = pressed key (base .seg). */
 export function Seg({ value, onChange, options, label }) {
     return (
         <div className="seg" role="group" aria-label={label}>
@@ -125,22 +129,149 @@ export function AnalyticsPage({ embedded = false, title, subtitle, controls, chi
     );
 }
 
-/** Standard panel with title, optional one-line sub and actions. */
-export function Panel({ title, sub, actions, children, className = '', ...rest }) {
+/**
+ * Module panel: icon + title (+ one-line sub) on the left, actions on the right, as on the
+ * Overview. `fill` makes the body a column so a chart or empty state can stretch to the
+ * module's height when it sits beside a taller one.
+ */
+export function Panel({ icon: Icon, title, sub, actions, children, className = '', fill = false, ...rest }) {
     return (
-        <section className={`panel an-panel ${className}`.trim()} {...rest}>
+        <section className={`panel an-panel${fill ? ' an-panel--fill' : ''} ${className}`.trim()} {...rest}>
             <div className="panel-body">
                 {(title || actions) ? (
                     <div className="panel-head">
-                        <div>
-                            {title ? <h2 className="panel-title">{title}</h2> : null}
-                            {sub ? <p className="panel-sub">{sub}</p> : null}
+                        <div className="module-head">
+                            {Icon ? <Icon size={18} strokeWidth={1.8} aria-hidden /> : null}
+                            <div className="an-head-copy">
+                                {title ? <h2 className="panel-title">{title}</h2> : null}
+                                {sub ? <p className="panel-sub">{sub}</p> : null}
+                            </div>
                         </div>
                         {actions ? <div className="an-actions">{actions}</div> : null}
                     </div>
                 ) : null}
                 {children}
             </div>
+        </section>
+    );
+}
+
+/**
+ * Readout module (the Overview's instrument row): icon, label and context on the left, the
+ * measured value on the right. A null value shows "—" in the muted ink, never a placeholder.
+ * `value` may be text (an hour, a zone, an emotion); `small` sets it at the compact size.
+ */
+export function Readout({ icon: Icon, label, value, unit, sub, decimals = 0, tone, small = false, to, toLabel }) {
+    const isText = typeof value === 'string' && value !== '';
+    const has = isText || isNum(value);
+    const shown = !has ? DASH : isText ? value : value.toLocaleString(undefined, { maximumFractionDigits: decimals, minimumFractionDigits: decimals });
+    const body = (
+        <>
+            {Icon ? <span className={`an-readout-icon${tone ? ` is-${tone}` : ''}`}><Icon size={17} strokeWidth={1.9} aria-hidden /></span> : null}
+            <span className="an-readout-text">
+                <span className="an-readout-label">{label}</span>
+                {sub ? <span className="an-readout-sub" title={typeof sub === 'string' ? sub : undefined}>{sub}</span> : null}
+            </span>
+            <span className={`an-readout-value${has ? '' : ' is-empty'}${small || isText ? ' is-small' : ''}`} title={isText ? value : undefined}>
+                <span className="an-readout-num">{shown}</span>
+                {has && unit ? <small>{unit}</small> : null}
+            </span>
+        </>
+    );
+    const cls = `panel an-readout${Icon ? '' : ' an-readout--bare'}`;
+    return to
+        ? <Link to={to} className={cls} aria-label={`${label}: ${toLabel || 'open'}`}>{body}</Link>
+        : <div className={cls} role="group" aria-label={label}>{body}</div>;
+}
+
+/**
+ * Instrument deck: the wide module on the left (camera, map or main chart), gauges and
+ * readouts stacked on the right. Collapses to one column below 1100 px.
+ */
+export function Deck({ main, children, label }) {
+    return (
+        <section className="an-deck" aria-label={label}>
+            <div className="an-deck-main">{main}</div>
+            <div className="an-deck-side">{children}</div>
+        </section>
+    );
+}
+
+/** One or two gauges side by side, each in its own module. */
+export function GaugeRow({ children }) {
+    const items = React.Children.toArray(children).filter(Boolean);
+    if (!items.length) return null;
+    return (
+        <div className={`an-gauges${items.length === 1 ? ' an-gauges--one' : ''}`}>
+            {items.map((g, i) => <div key={i} className="panel an-gauge-panel">{g}</div>)}
+        </div>
+    );
+}
+
+/** Status as an LED + text (no capsule). tone: ok | warn | bad | live | idle. */
+export function Led({ tone = 'idle', children, title }) {
+    const cls = { ok: 'is-ok', warn: 'is-warn', bad: 'is-bad', live: 'is-live' }[tone] || '';
+    return (
+        <span className={`an-led an-led--${tone}`} title={title}>
+            <span className={`live-dot ${cls}`.trim()} aria-hidden />
+            {children}
+        </span>
+    );
+}
+
+/**
+ * Chart colours read from tokens: measured bars in --chart-bar (quiet), the one highlighted
+ * value in --chart-highlight. Re-read whenever the token snapshot `t` changes (theme switch).
+ */
+export function useChartInk(t) {
+    return useMemo(() => {
+        const bar = token('--chart-bar') || t.neutral;
+        return {
+            bar,
+            barSoft: withAlpha(bar, 0.45),
+            highlight: t.highlight,
+            text: t.text,
+            text2: t.text2,
+            text3: t.text3,
+            cursor: withAlpha(t.text, 0.05),
+            glow: Number(token('--glow')) || 0,
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [t]);
+}
+
+/**
+ * SVG filter for the highlighted bar's soft glow (stronger in dark via --glow). Render inside a
+ * Recharts chart; reference it with `filter={`url(#${id})`}` on the highlighted Cell.
+ */
+export function useGlowId() {
+    return `an-glow-${useId().replace(/:/g, '')}`;
+}
+export function GlowDefs({ id, color, glow }) {
+    return (
+        <defs>
+            <filter id={id} x="-50%" y="-50%" width="200%" height="200%">
+                <feDropShadow dx="0" dy="0" stdDeviation="5" floodColor={color} floodOpacity={Math.min(0.8, 0.75 * glow)} />
+            </filter>
+        </defs>
+    );
+}
+
+/** Camera module: a live frame under a module head (camera icon, name, REC/Still LED). */
+export function CameraModule({ camera, live = false, title, sub }) {
+    if (!camera) return null;
+    const name = title || camera.name || `Camera ${camera.id}`;
+    return (
+        <section className="panel an-cam-module" aria-label={name}>
+            <div className="module-head an-cam-head">
+                <Cctv size={18} strokeWidth={1.8} aria-hidden />
+                <div className="an-head-copy">
+                    <h2 className="panel-title">{name}</h2>
+                    {sub ? <p className="panel-sub">{sub}</p> : null}
+                </div>
+                <Led tone={live ? 'live' : 'idle'}>{live ? 'REC' : 'Standby'}</Led>
+            </div>
+            <CameraFrame camera={camera} live={live} />
         </section>
     );
 }

@@ -29,15 +29,14 @@ export default function HubPage({ path, subtitle, views }) {
                 </div>
             </header>
             {sections.length > 1 ? (
-                <nav className="hub-tabs" aria-label={`${hub.label} views`}>
-                    {sections.map((s, i) => (
+                <nav className="hub-tabs ui-keys" aria-label={`${hub.label} views`}>
+                    {sections.map((s) => (
                         <Link
                             key={s.id}
                             to={`${path}/${s.id}`}
-                            className={`hub-tab${s.id === current.id ? ' is-active' : ''}`}
+                            className={`hub-tab ui-key${s.id === current.id ? ' is-active' : ''}`}
                             aria-current={s.id === current.id ? 'page' : undefined}
                         >
-                            <span className="hub-tab-index" aria-hidden>{String(i + 1).padStart(2, '0')}</span>
                             {s.label}
                         </Link>
                     ))}

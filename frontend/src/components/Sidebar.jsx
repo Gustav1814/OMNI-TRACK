@@ -11,16 +11,8 @@ import useUserRole from '../hooks/useUserRole';
 import useLivePoll from '../hooks/useLivePoll';
 import { ALERTS_CHANGED_EVENT } from './alerts/alertFormat';
 import { visibleNav } from '../nav';
+import BrandMark from './BrandMark';
 
-/** Brand mark: viewfinder corners around a signal dot. */
-function BrandMark() {
-    return (
-        <svg viewBox="0 0 32 32" aria-hidden focusable="false">
-            <path fill="currentColor" d="M4 4h8v3H7v5H4zM28 4v8h-3V7h-5V4zM4 28v-8h3v5h5v3zM28 28h-8v-3h5v-5h3z" />
-            <circle cx="16" cy="16" r="4.5" fill="var(--accent-fill)" />
-        </svg>
-    );
-}
 
 
 const ALERT_BADGE_POLL_MS = 30000;

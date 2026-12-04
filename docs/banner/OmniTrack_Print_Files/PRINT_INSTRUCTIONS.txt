@@ -1,0 +1,44 @@
+OMNITRACK AI - FYP DISPLAY - PRINT INSTRUCTIONS
+================================================
+
+Two separate jobs. Please print from the PDF files.
+The PDFs are print-ready vector files: text, icons and logos are vector,
+the illustrations are high-resolution images, and the fonts are embedded.
+
+JOB 1 - TABLE POSTER (A1)
+  File:         1_OmniTrack_Poster_A1_594x841mm.pdf
+  Final size:   A1 portrait, 594 x 841 mm (23.4 x 33.1 in)
+  Scale:        100% / actual size. Do not "fit to page" or resize.
+  Material:     Matte or semi-gloss poster paper (170 gsm or heavier),
+                mounted on 5 mm foam board if available.
+  Quantity:     1
+
+JOB 2 - ROLL-UP STANDEE (3 x 6 ft)
+  File:         2_OmniTrack_Standee_3x6ft_914x1829mm.pdf
+  Final size:   3 x 6 ft portrait, 914 x 1829 mm (36 x 72 in)
+  Scale:        100% / actual size.
+  Material:     Panaflex / flex for a roll-up stand. Please quote the
+                price with and without the stand.
+  Note:         The bottom 70-80 mm goes into the stand's base. The design
+                keeps that strip free of important text.
+  Quantity:     1
+
+BOTH JOBS
+  Bleed:        No bleed is added. Trim to the exact size above. The
+                background is white with dark blue bands at the top and
+                bottom, so a 3 mm bleed can be added by extending the edges
+                if your machine needs it.
+  Colours:      The files are RGB. Convert with your normal profile. The main
+                colours are dark blue #0B2E59, blue #1C75BC and orange #F58220.
+                Please keep the orange and blues close to these values.
+  Proof:        Please show us a small proof or a screen preview before the
+                full print.
+
+IF YOU OPEN THE FILES IN CORELDRAW OR ILLUSTRATOR
+  Install the two fonts in the "fonts" folder first (Montserrat and
+  Open Sans, free fonts under the SIL Open Font License). Otherwise the text
+  can change. Printing the PDF directly does not need this.
+
+BACKUP IMAGES (only if the PDF cannot be used)
+  1_OmniTrack_Poster_A1_594x841mm_150dpi_backup.jpg   3508 x 4962 px (150 dpi at A1)
+  2_OmniTrack_Standee_3x6ft_100dpi_backup.jpg          3600 x 7200 px (100 dpi at 3 x 6 ft)

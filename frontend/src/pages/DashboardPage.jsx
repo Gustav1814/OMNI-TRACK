@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowUpRight, Flame } from 'lucide-react';
+import {
+    AlertTriangle, ArrowUpRight, Flame, Users, Timer, ScanLine, Cctv, Route,
+} from 'lucide-react';
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Tooltip } from 'chart.js';
 import { Line } from 'react-chartjs-2';
 import {
-    dashboardAPI, systemAPI, pipelineAPI, detectionAPI, vibeAPI, camerasAPI,
+    dashboardAPI, systemAPI, pipelineAPI, detectionAPI, vibeAPI, camerasAPI, reidAPI,
 } from '../services/api';
 import useLivePoll from '../hooks/useLivePoll';
 import useWebSocket from '../hooks/useWebSocket';
@@ -12,7 +14,7 @@ import CameraFrame from '../components/ops/CameraFrame';
 import { useToast } from '../contexts/ToastContext';
 import { useTokens } from '../lib/tokens';
 import { buildLineChartOptions } from '../lib/chartTheme';
-import { Metric } from '../components/ui';
+import { Gauge, ShopperFlow } from '../components/ui';
 import { kindLabel } from '../components/alerts/alertFormat';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip);
@@ -105,6 +107,27 @@ function CornerLink({ to, label }) {
     );
 }
 
+/** A readout row: icon, label and context on the left, the measured value (or "—") on the right. */
+function Readout({ icon: Icon, label, value, unit, sub, to, linkLabel, tone }) {
+    const has = value !== null && value !== undefined && Number.isFinite(Number(value));
+    const body = (
+        <>
+            <span className={`ops-readout-icon${tone ? ` is-${tone}` : ''}`}><Icon size={17} strokeWidth={1.9} aria-hidden /></span>
+            <span className="ops-readout-text">
+                <span className="ops-readout-label">{label}</span>
+                {sub ? <span className="ops-readout-sub">{sub}</span> : null}
+            </span>
+            <span className={`ops-readout-value${has ? '' : ' is-empty'}`}>
+                {has ? Number(value).toLocaleString() : '—'}
+                {has && unit ? <small>{unit}</small> : null}
+            </span>
+        </>
+    );
+    return to
+        ? <Link to={to} className="panel ops-readout" aria-label={`${label}: ${linkLabel}`}>{body}</Link>
+        : <div className="panel ops-readout">{body}</div>;
+}
+
 function Empty({ title, children, action }) {
     return (
         <div className="empty-state ops-fill">
@@ -161,6 +184,7 @@ export default function DashboardPage() {
     const hours = chartRange === '7d' ? 168 : chartRange === '30d' ? 720 : 24;
     const { data: vibeTrend } = useLivePoll(() => vibeAPI.trend(hours), { intervalMs: 60000 });
     const { data: cameraList } = useLivePoll(() => camerasAPI.list(), { intervalMs: 30000 });
+    const { data: flows } = useLivePoll(() => reidAPI.flows(24), { intervalMs: 15000 });
     const [heroId, setHeroId] = useState(null);
 
     const [events, setEvents] = useState([]);
@@ -287,15 +311,6 @@ export default function DashboardPage() {
         || cams[0]
         || (activeCameras.length ? { id: activeCameras[0], name: `Camera ${activeCameras[0]}` } : null);
 
-    // The amber feature card always carries a real, measured number: today's footfall first,
-    // then people in store now, then detections today. If none is measured it renders as a plain panel.
-    const featureMetric = footfall != null
-        ? { label: footfallIsEntries ? 'Entries today' : 'Visitors today', value: footfall, delta: footfallDelta, to: '/floor/rush-hours', link: 'Open rush hours' }
-        : occupancy != null
-            ? { label: 'People in store now', value: occupancy, to: '/floor/footfall', link: 'Open footfall' }
-            : numOrNull(overview?.detections_today) != null
-                ? { label: 'Detections today', value: numOrNull(overview.detections_today), to: '/detection', link: 'Open video feeds' }
-                : null;
 
     const dbOk = health?.components?.database?.status === 'healthy' || health?.components?.database === 'healthy';
     const redisOk = ['connected', 'healthy'].includes(health?.components?.redis?.status) || health?.components?.redis === 'healthy';
@@ -362,15 +377,24 @@ export default function DashboardPage() {
                 </div>
             )}
 
-            {/* Hero: a real camera frame + the one feature number */}
+            {/* Row 1: the live camera module beside the instruments */}
             <section className="ops-dash-top" aria-label="Live view and headline">
-                <div className="ops-hero">
-                    <CameraFrame
-                        camera={heroCam}
-                        live={heroCam != null && activeSet.has(String(heroCam.id))}
-                        tz={overview?.timezone}
-                        hero
-                    />
+                <div className="panel ops-cam-module">
+                    <div className="module-head ops-cam-head">
+                        <Cctv size={18} strokeWidth={1.8} aria-hidden />
+                        <h2 className="panel-title">{heroCam ? (heroCam.name || `Camera ${heroCam.id}`) : 'No camera yet'}</h2>
+                        <span className={`pill ${heroCam && activeSet.has(String(heroCam.id)) ? 'pill-danger' : 'pill-neutral'}`}>
+                            {heroCam && activeSet.has(String(heroCam.id)) ? 'REC' : 'Standby'}
+                        </span>
+                    </div>
+                    <div className="ops-hero">
+                        <CameraFrame
+                            camera={heroCam}
+                            live={heroCam != null && activeSet.has(String(heroCam.id))}
+                            tz={overview?.timezone}
+                            hero
+                        />
+                    </div>
                     {cams.length > 1 ? (
                         <div className="seg ops-hero-switch" role="group" aria-label="Camera in view">
                             {cams.map((c) => (
@@ -382,48 +406,98 @@ export default function DashboardPage() {
                     ) : null}
                 </div>
 
-                {featureMetric ? (
-                    <div className="panel panel--feature ops-feature">
-                        <div className="panel-body ops-feature-body">
-                            <div className="ops-feature-head">
-                                <span className="osd">{featureMetric.label}</span>
-                                <CornerLink to={featureMetric.to} label={featureMetric.link} />
-                            </div>
-                            <Metric size="hero" value={featureMetric.value} delta={featureMetric.delta} />
-                            <div className="osd-strip ops-feature-osd">
-                                <span>Peak hour <strong>{overview?.peak_hour_today != null ? hh(overview.peak_hour_today) : 'not yet'}</strong></span>
-                                {medianVisit != null ? <span>Median visit <strong>{fmtSecs(medianVisit)}</strong></span> : null}
-                            </div>
+                {/* Instruments: every value is measured; unmeasured ones show "—" with the reason. */}
+                <div className="ops-readouts" aria-label="Key figures">
+                    <div className="ops-gauges">
+                        <div className="panel ops-gauge-panel">
+                            <Gauge
+                                label="Occupancy"
+                                value={loading ? null : occupancy}
+                                max={numOrNull(overview?.occupancy_capacity)}
+                                sub={occupancy == null ? 'Needs a crowd zone' : overview?.occupancy_capacity ? 'People in crowd zones' : 'Set a zone capacity for the dial'}
+                            />
+                        </div>
+                        <div className="panel ops-gauge-panel">
+                            <Gauge
+                                label="Atmosphere"
+                                value={loading ? null : vibeScore}
+                                max={100}
+                                sub={vibeLabel || 'No reading yet'}
+                            />
                         </div>
                     </div>
-                ) : (
-                    <div className="panel ops-feature">
-                        <div className="panel-body ops-feature-body">
-                            <Empty title={loading ? 'Reading today’s numbers' : 'Nothing counted today'}>
-                                {loading ? 'Loading the overview.' : 'Counts start once a camera is analysed with a zone or line drawn.'}
-                            </Empty>
-                        </div>
-                    </div>
-                )}
-            </section>
-
-            {/* Key figures: flush, split by hairlines */}
-            <section className="panel panel--flush ops-flush-kpis" aria-label="Key figures">
-                <div className="kpi-strip">
-                    <Metric label="In store now" value={loading ? null : occupancy} sub={occupancy == null ? 'Needs an occupancy zone' : 'Live'} />
-                    <Metric label="Median queue wait" value={loading ? null : avgWait} unit="s" sub={avgWait == null ? 'No checkout zone data' : 'Checkout, today'} />
-                    <Metric label="Atmosphere" value={loading ? null : vibeScore} unit="/100" sub={vibeLabel || 'No reading yet'} />
-                    <Metric label="Detections today" value={loading ? null : numOrNull(overview?.detections_today)} sub="People, all cameras" />
-                    <Metric
+                    <Readout
+                        icon={Users}
+                        label={footfallIsEntries ? 'Entries today' : 'Visitors today'}
+                        value={loading ? null : footfall}
+                        sub={footfall == null
+                            ? 'Needs an entry line or zone'
+                            : `Peak ${overview?.peak_hour_today != null ? hh(overview.peak_hour_today) : 'not yet'}${medianVisit != null ? ` · visit ${fmtSecs(medianVisit)}` : ''}`}
+                        to="/floor/rush-hours"
+                        linkLabel="open rush hours"
+                    />
+                    <Readout
+                        icon={Timer}
+                        label="Median queue wait"
+                        value={loading ? null : avgWait}
+                        unit="s"
+                        sub={avgWait == null ? 'No checkout zone data' : 'Checkout, today'}
+                        to="/floor/queues"
+                        linkLabel="open queues"
+                    />
+                    <Readout
+                        icon={ScanLine}
+                        label="Detections today"
+                        value={loading ? null : numOrNull(overview?.detections_today)}
+                        sub="People, all cameras"
+                        to="/detection"
+                        linkLabel="open live feeds"
+                    />
+                    <Readout
+                        icon={Flame}
                         label="Fire incidents"
                         value={loading ? null : numOrNull(overview?.fire_incidents_today)}
                         sub={overview?.active_fire ? 'Active now' : 'Today'}
+                        tone={overview?.active_fire ? 'danger' : undefined}
+                        to="/incidents/fire"
+                        linkLabel="open fire and smoke"
                     />
                 </div>
             </section>
 
-            {/* Activity: hourly bars (wide) + live highlights (narrow) */}
-            <section className="ops-split" aria-label="Activity">
+            {/* Row 2: how shoppers move between cameras, and when they came */}
+            <section className="ops-split ops-split--even" aria-label="Flow and traffic">
+                <div className="panel">
+                    <div className="panel-body ops-col">
+                        <div className="panel-head">
+                            <div className="module-head">
+                                <Route size={18} strokeWidth={1.8} aria-hidden />
+                                <div>
+                                    <h2 className="panel-title">Shopper flow</h2>
+                                    <div className="panel-sub">
+                                        {flows?.flows?.length
+                                            ? `${flows.moved} shopper${flows.moved === 1 ? '' : 's'} moved between cameras in the last 24 h`
+                                            : 'Movements between cameras, matched by Re-ID'}
+                                    </div>
+                                </div>
+                            </div>
+                            <CornerLink to="/reid" label="Open journeys" />
+                        </div>
+                        <div className="ops-flow-area">
+                            {cams.length > 1 || flows?.flows?.length ? (
+                                <ShopperFlow data={flows || { cameras: cams }} liveIds={activeCameras} />
+                            ) : null}
+                            {!flows?.flows?.length ? (
+                                <Empty title={cams.length > 1 ? 'No movement between cameras yet' : 'Needs two or more cameras'}>
+                                    {cams.length > 1
+                                        ? 'A ribbon appears when the same shopper is re-identified on another camera.'
+                                        : 'Add a second camera to see how shoppers move through the store.'}
+                                </Empty>
+                            ) : null}
+                        </div>
+                    </div>
+                </div>
+
                 <div className="panel">
                     <div className="panel-body ops-col">
                         <div className="panel-head">
@@ -450,35 +524,10 @@ export default function DashboardPage() {
                     </div>
                 </div>
 
-                <div className="panel">
-                    <div className="panel-body ops-col">
-                        <div className="panel-head">
-                            <div>
-                                <h2 className="panel-title">Live highlights</h2>
-                                <div className="panel-sub">{highlights.length ? `${highlights.length} recent` : 'Visits, queues, footfall and alerts'}</div>
-                            </div>
-                            <CornerLink to="/incidents/alerts" label="Open alerts" />
-                        </div>
-                        {highlights.length === 0 ? (
-                            <Empty title="Waiting for activity">Events appear once cameras run and zones are drawn in setup.</Empty>
-                        ) : (
-                            <ol className="ops-feed">
-                                {feedRows.slice(0, 6).map(({ item, msg, count }, i) => (
-                                    <li key={item.id ?? `${item.type}-${i}`} className={`ops-feed-row${isAlertType(item.type) ? ' is-alert' : ''}`}>
-                                        <span className="ops-feed-time mono">{dt(item.timestamp || item.data?.ts)}</span>
-                                        <span className="ops-feed-body">
-                                            <span className="ops-feed-kind">{eventLabel(item.type)}{count > 1 ? <span className="ops-feed-count"> ×{count}</span> : null}</span>
-                                            <span className="ops-feed-msg">{msg}</span>
-                                        </span>
-                                    </li>
-                                ))}
-                            </ol>
-                        )}
-                    </div>
-                </div>
             </section>
 
-            <section aria-label="Atmosphere">
+            {/* Row 3: atmosphere over time, and the live event feed */}
+            <section className="ops-split" aria-label="Atmosphere and activity">
                 <div className="panel">
                     <div className="panel-body ops-col">
                         <div className="panel-head">
@@ -507,6 +556,32 @@ export default function DashboardPage() {
                                 <Empty title="No atmosphere readings">The score is stored once a minute while monitoring runs.</Empty>
                             )}
                         </div>
+                    </div>
+                </div>
+                <div className="panel">
+                    <div className="panel-body ops-col">
+                        <div className="panel-head">
+                            <div>
+                                <h2 className="panel-title">Live highlights</h2>
+                                <div className="panel-sub">{highlights.length ? `${highlights.length} recent` : 'Visits, queues, footfall and alerts'}</div>
+                            </div>
+                            <CornerLink to="/incidents/alerts" label="Open alerts" />
+                        </div>
+                        {highlights.length === 0 ? (
+                            <Empty title="Waiting for activity">Events appear once cameras run and zones are drawn in setup.</Empty>
+                        ) : (
+                            <ol className="ops-feed">
+                                {feedRows.slice(0, 6).map(({ item, msg, count }, i) => (
+                                    <li key={item.id ?? `${item.type}-${i}`} className={`ops-feed-row${isAlertType(item.type) ? ' is-alert' : ''}`}>
+                                        <span className="ops-feed-time mono">{dt(item.timestamp || item.data?.ts)}</span>
+                                        <span className="ops-feed-body">
+                                            <span className="ops-feed-kind">{eventLabel(item.type)}{count > 1 ? <span className="ops-feed-count"> ×{count}</span> : null}</span>
+                                            <span className="ops-feed-msg">{msg}</span>
+                                        </span>
+                                    </li>
+                                ))}
+                            </ol>
+                        )}
                     </div>
                 </div>
             </section>

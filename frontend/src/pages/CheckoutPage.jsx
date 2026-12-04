@@ -4,20 +4,28 @@
  * to counter entry, service = time at the counter, from /api/checkout/*.
  */
 
-import React, { useEffect, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+    AlertTriangle, BarChartHorizontal, ListOrdered, LogOut, Receipt, Timer, Users,
+} from 'lucide-react';
 import {
     Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import { checkoutAPI } from '../services/api';
+import { camerasAPI, checkoutAPI } from '../services/api';
 import useLivePoll from '../hooks/useLivePoll';
-import Metric from '../components/ui/Metric';
-import { useTokens, withAlpha } from '../lib/tokens';
+import { Gauge } from '../components/ui';
+import { useTokens } from '../lib/tokens';
 import { rechartsTheme } from '../lib/chartTheme';
 import {
-    AnalyticsPage, DASH, Definitions, FeatureCard, HeroRow, NoData, Panel, WindowSelect,
-    durationMetric, fmtDuration, fmtNum, fmtPct, isNum, pctMetric,
+    AnalyticsPage, CameraModule, DASH, Deck, Definitions, GaugeRow, GlowDefs, Led, NoData, Panel, Readout, WindowSelect,
+    durationMetric, fmtDuration, fmtNum, fmtPct, isNum, nb, pctMetric, useChartInk, useGlowId,
 } from '../components/zones/analyticsUi';
+
+/** Long-queue length from the API's own definition ("Queue length >= 5 for 2 min."), or null. */
+function longQueueAt(definitions) {
+    const m = /(?:>=|≥)\s*(\d+)/.exec(String(definitions?.long_queue_alert || ''));
+    return m ? Number(m[1]) : null;
+}
 
 export default function CheckoutPage({ embedded = false }) {
     const [win, setWin] = useState('');
@@ -28,8 +36,16 @@ export default function CheckoutPage({ embedded = false }) {
         () => checkoutAPI.summary(win || undefined), { intervalMs: 10000 },
     );
     useEffect(() => { refreshMetrics(); refreshSummary(); }, [win, refreshMetrics, refreshSummary]);
+    const { data: cameraList } = useLivePoll(() => camerasAPI.list(), { intervalMs: 60000 });
     const t = useTokens();
     const th = rechartsTheme(t);
+    const ink = useChartInk(t);
+    const glowId = useGlowId();
+    const cameras = useMemo(() => {
+        const m = {};
+        for (const c of Array.isArray(cameraList) ? cameraList : []) m[c.id] = c;
+        return m;
+    }, [cameraList]);
 
     const lanes = metrics?.lanes || [];
     const unpaired = lanes.filter((l) => !l.paired);
@@ -44,9 +60,19 @@ export default function CheckoutPage({ embedded = false }) {
         .map((l) => ({ lane: l.lane, wait: Math.round(l.median_wait_s) }))
         .sort((a, b) => b.wait - a.wait);
     const longest = waits[0]?.lane;
+    const threshold = longQueueAt(metrics?.definitions);
+    const liveLanes = lanes.filter((l) => l.queue_length_now != null);
+    const gaugeLanes = (liveLanes.length ? liveLanes : lanes.filter((l) => l.paired)).slice(0, 2);
+    const frameLane = liveLanes[0] || lanes[0];
+    const frameCamera = frameLane ? (cameras[frameLane.camera_id] || { id: frameLane.camera_id }) : null;
+    const lower = (s) => (s ? s.toLowerCase() : s);
 
     const lanesPanel = (
-        <Panel title="Lanes" sub={windowLabel ? windowLabel.charAt(0).toUpperCase() + windowLabel.slice(1) : undefined}>
+        <Panel
+            icon={ListOrdered}
+            title="Lanes"
+            sub={`A lane pairs a queue zone with its counter zone${windowLabel ? ` · ${lower(windowLabel)}` : ''}`}
+        >
             {lanes.length === 0 ? (
                 <NoData title="No checkout lanes configured" setupLink>
                     Draw a queue zone where customers wait and a counter zone where they are served, and give both the same lane name.
@@ -80,13 +106,16 @@ export default function CheckoutPage({ embedded = false }) {
                                         <td>
                                             <div className="rank-name">{l.lane}</div>
                                             <div className="rank-sub">
-                                                Camera {l.camera_id} · {l.queue_zone?.name || 'no queue zone'} → {l.counter_zone?.name || 'no counter zone'}
+                                                {cameras[l.camera_id]?.name || `Camera ${l.camera_id}`} · {l.queue_zone?.name || 'no queue zone'} → {l.counter_zone?.name || 'no counter zone'}
                                             </div>
                                         </td>
                                         <td className="num">
-                                            {l.queue_length_now != null
-                                                ? <>{l.queue_length_now}{l.long_queue_alert ? <> <span className="pill pill-warn">long</span></> : null}</>
-                                                : <span className="an-row-val--muted">not live</span>}
+                                            {l.queue_length_now != null ? (
+                                                <span className="an-cell-led">
+                                                    <Led tone={l.long_queue_alert ? 'warn' : 'ok'} title={l.long_queue_alert ? 'Long queue' : 'Live'}>{l.long_queue_alert ? 'Long' : 'Live'}</Led>
+                                                    <strong>{l.queue_length_now}</strong>
+                                                </span>
+                                            ) : <Led tone="idle">Not live</Led>}
                                         </td>
                                         <td className="num">{fmtDuration(l.median_wait_s)}</td>
                                         <td className="num">{fmtDuration(l.p90_wait_s)}</td>
@@ -123,51 +152,87 @@ export default function CheckoutPage({ embedded = false }) {
                 </div>
             ))}
 
-            <HeroRow
-                hero={{
-                    label: 'Median wait',
-                    value: waitMetric.value,
-                    unit: waitMetric.unit,
-                    decimals: waitMetric.decimals,
-                    foot: waitMetric.value != null
-                        ? `From joining a queue to reaching the counter${windowLabel ? `, ${windowLabel.toLowerCase()}` : ''}`
-                        : 'Wait is measured once someone moves from a queue zone to its counter zone',
-                }}
+            <Deck
+                label="Checkout now"
+                main={frameCamera ? (
+                    <CameraModule
+                        camera={frameCamera}
+                        live={frameLane?.queue_length_now != null}
+                        sub={`${frameLane.lane} · ${frameLane.queue_zone?.name || 'no queue zone'} → ${frameLane.counter_zone?.name || 'no counter zone'}`}
+                    />
+                ) : lanesPanel}
             >
-                <Metric label="In queues now" value={summary?.queue_length_now ?? null} />
-                <Metric label="Median service" value={serviceMetric.value} unit={serviceMetric.unit} decimals={serviceMetric.decimals} />
-                <Metric label="Left the queue" value={abandon.value} unit={abandon.unit} sub={abandon.value != null ? 'before reaching a counter' : undefined} />
-            </HeroRow>
-
-            <div className="an-grid an-grid--feature">
-                <FeatureCard
+                <GaugeRow>
+                    {gaugeLanes.map((l) => (
+                        <Gauge
+                            key={`${l.camera_id}-${l.lane}`}
+                            label={gaugeLanes.length > 1 ? l.lane : `Queue now · ${l.lane}`}
+                            value={l.queue_length_now ?? null}
+                            max={threshold || undefined}
+                            unit={threshold ? undefined : 'people'}
+                            tone={l.long_queue_alert ? 'danger' : 'accent'}
+                            sub={l.queue_length_now == null
+                                ? 'Lane not live'
+                                : threshold ? `Long queue at ${threshold}` : 'People in the queue zone'}
+                        />
+                    ))}
+                </GaugeRow>
+                <Readout
+                    icon={Timer}
+                    label="Median wait"
+                    value={waitMetric.value}
+                    unit={waitMetric.unit}
+                    decimals={waitMetric.decimals}
+                    sub={waitMetric.value != null ? 'Joining a queue to reaching the counter' : 'Needs a queue-to-counter move'}
+                />
+                <Readout
+                    icon={Receipt}
+                    label="Median service"
+                    value={serviceMetric.value}
+                    unit={serviceMetric.unit}
+                    decimals={serviceMetric.decimals}
+                    sub="Time at the counter"
+                />
+                <Readout
+                    icon={Users}
                     label="Customers waited"
                     value={summary?.customers_waited ?? null}
                     sub={summary?.customers_waited != null
-                        ? `${fmtNum(summary.served ?? 0)} served at a counter${windowLabel ? `, ${windowLabel.toLowerCase()}` : ''}`
+                        ? `${fmtNum(summary.served ?? 0)} served${windowLabel ? `, ${lower(windowLabel)}` : ''}`
                         : 'Counted once someone stands in a queue zone'}
                 />
-                {waits.length > 1 ? (
-                <Panel title="Median wait by lane" sub={`Seconds${windowLabel ? `, ${windowLabel.toLowerCase()}` : ''}. Longest wait highlighted.`}>
-                    <div className="an-chart an-chart--sm">
+                <Readout
+                    icon={LogOut}
+                    label="Left the queue"
+                    value={abandon.value}
+                    unit={abandon.unit}
+                    sub={abandon.value != null ? 'Before reaching a counter' : 'No queue activity yet'}
+                />
+            </Deck>
+
+            {frameCamera ? lanesPanel : null}
+
+            {waits.length > 1 ? (
+                <Panel icon={BarChartHorizontal} title="Median wait by lane" sub={`Longest wait highlighted${windowLabel ? ` · ${lower(windowLabel)}` : ''}`}>
+                    <div className="an-chart" style={{ height: Math.max(150, waits.length * 52 + 40) }}>
                         <ResponsiveContainer>
-                            <BarChart data={waits} layout="vertical" margin={{ top: 0, right: 48, left: 0, bottom: 0 }}>
+                            <BarChart data={waits} layout="vertical" margin={{ top: 0, right: 56, left: 0, bottom: 0 }}>
+                                <GlowDefs id={glowId} color={ink.highlight} glow={ink.glow} />
                                 <CartesianGrid {...th.grid} horizontal={false} vertical />
                                 <XAxis type="number" {...th.xAxis} allowDecimals={false} />
                                 <YAxis type="category" dataKey="lane" {...th.yAxis} width={88} />
-                                <Tooltip {...th.tooltip} cursor={{ fill: withAlpha(t.text, 0.04) }} formatter={(v) => [fmtDuration(v), 'Median wait']} />
-                                <Bar dataKey="wait" name="Median wait" radius={[0, 4, 4, 0]} maxBarSize={20}>
-                                    {waits.map((w) => <Cell key={w.lane} fill={w.lane === longest ? t.highlight : t.neutral} />)}
-                                    <LabelList dataKey="wait" position="right" formatter={(v) => fmtDuration(v)} {...th.xAxis.tick} />
+                                <Tooltip {...th.tooltip} cursor={{ fill: ink.cursor }} formatter={(v) => [fmtDuration(v), 'Median wait']} />
+                                <Bar dataKey="wait" name="Median wait" radius={[2, 6, 6, 2]} maxBarSize={20}>
+                                    {waits.map((w) => (
+                                        <Cell key={w.lane} fill={w.lane === longest ? ink.highlight : ink.bar} filter={w.lane === longest ? `url(#${glowId})` : undefined} />
+                                    ))}
+                                    <LabelList dataKey="wait" position="right" formatter={(v) => nb(fmtDuration(v))} {...th.xAxis.tick} fill={t.text2} />
                                 </Bar>
                             </BarChart>
                         </ResponsiveContainer>
                     </div>
                 </Panel>
-                ) : lanesPanel}
-            </div>
-
-            {waits.length > 1 ? lanesPanel : null}
+            ) : null}
         </AnalyticsPage>
     );
 }

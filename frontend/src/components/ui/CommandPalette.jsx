@@ -28,8 +28,13 @@ export default function CommandPalette({ onAction }) {
             }
             if (e.key === 'Escape') setOpen(false);
         };
+        const onOpen = () => setOpen(true);
         window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
+        window.addEventListener('omnitrack:open-palette', onOpen);
+        return () => {
+            window.removeEventListener('keydown', onKey);
+            window.removeEventListener('omnitrack:open-palette', onOpen);
+        };
     }, []);
 
     const { role } = useUserRole();
@@ -72,7 +77,7 @@ export default function CommandPalette({ onAction }) {
         <div className="ui-cmd-overlay" onClick={() => setOpen(false)} role="presentation">
             <div className="ui-cmd" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Command palette">
                 <div className="ui-cmd-search">
-                    <Search size={16} strokeWidth={1.75} aria-hidden />
+                    <span className="ui-cmd-search-icon"><Search size={16} strokeWidth={1.9} aria-hidden /></span>
                     <input
                         autoFocus
                         value={query}

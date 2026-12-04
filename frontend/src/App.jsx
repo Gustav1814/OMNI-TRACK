@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { RefreshCw, Play, Square, Menu } from 'lucide-react';
+import { RefreshCw, Play, Square, Menu, Search } from 'lucide-react';
 import Sidebar from './components/Sidebar';
 import CommandPalette from './components/ui/CommandPalette';
 import useLivePoll from './hooks/useLivePoll';
@@ -33,7 +33,6 @@ const DemographicsPage = lazy(() => import('./pages/DemographicsPage'));
 const SecurityPage = lazy(() => import('./pages/SecurityPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const SetupPage = lazy(() => import('./pages/SetupPage'));
-const EvaluationPage = lazy(() => import('./pages/EvaluationPage'));
 const AlertsPage = lazy(() => import('./pages/AlertsPage'));
 const CapturesPage = lazy(() => import('./pages/CapturesPage'));
 const FloorHeatmap = lazy(() => import('./components/FloorHeatmap'));
@@ -51,8 +50,8 @@ const HUBS = [
         views: { heatmap: FloorHeatmap, footfall: CrowdPage, 'rush-hours': PeakHoursPage, queues: CheckoutPage, shelves: ShelfPage } },
     { path: '/shoppers', subtitle: 'Mood and audience mix from faces the models can read; small samples are held back.',
         views: { mood: EmotionPage, audience: DemographicsPage } },
-    { path: '/system', subtitle: 'Security posture, activity log, measured model accuracy and your account.',
-        views: { security: SecurityPage, activity: AuditPage, evaluation: EvaluationPage, account: SettingsPage } },
+    { path: '/system', subtitle: 'Security posture, activity log and your account.',
+        views: { security: SecurityPage, activity: AuditPage, account: SettingsPage } },
 ];
 
 
@@ -96,16 +95,26 @@ function TopBar({ onMenu }) {
                     <Menu size={18} />
                 </button>
                 <h1 className="topbar-title">{title}</h1>
-                <span className="topbar-status" title={running ? 'Analysis session is running' : 'No analysis session running'}>
+                <span className={`topbar-status${running ? ' is-live' : ''}`} title={running ? 'Analysis session is running' : 'No analysis session running'}>
                     <i className={`live-dot ${running ? 'is-live' : ''}`} aria-hidden />
-                    {running ? 'Rec' : 'Idle'}
+                    {running ? 'Live session' : 'Idle'}
                 </span>
-            </div>
-            <div className="topbar-actions">
-                <span className="topbar-status topbar-hide-sm" title="System health">
+                <span className={`topbar-status topbar-hide-sm ${healthDot}`} title="System health">
                     <i className={`live-dot ${healthDot}`} aria-hidden />
                     {healthStatus || 'checking'}
                 </span>
+            </div>
+            <div className="topbar-actions">
+                <button
+                    type="button"
+                    className="topbar-search topbar-hide-sm"
+                    onClick={() => window.dispatchEvent(new Event('omnitrack:open-palette'))}
+                    aria-label="Search pages and actions"
+                >
+                    <Search size={15} aria-hidden />
+                    <span>Search or jump to…</span>
+                    <kbd>Ctrl K</kbd>
+                </button>
                 {Number.isFinite(wsCount) && (
                     <span className="topbar-status topbar-hide-sm" title="Live update channels">
                         {wsCount} ch

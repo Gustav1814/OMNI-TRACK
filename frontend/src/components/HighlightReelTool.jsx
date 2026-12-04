@@ -5,10 +5,12 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Download, Play, RefreshCw } from 'lucide-react';
+import {
+    AlertCircle, Download, Play, RefreshCw, Scissors, Clapperboard, ScanLine, Footprints,
+} from 'lucide-react';
 import { footageAPI } from '../services/api';
 import useLivePoll from '../hooks/useLivePoll';
-import { Metric } from './ui';
+import ModuleHead from './ops/ModuleHead';
 
 export default function HighlightReelTool() {
     const [selectedLog, setSelectedLog] = useState('');
@@ -83,8 +85,12 @@ export default function HighlightReelTool() {
 
     return (
         <>
-            <div className="section-head ops-reel-head">
-                <h2 className="section-title">Track highlight reels</h2>
+            <div className="ops-wall-head ops-reel-head">
+                <div className="module-head">
+                    <Footprints size={18} strokeWidth={1.8} aria-hidden />
+                    <h2 className="section-title">Track highlight reels</h2>
+                </div>
+                <span className="osd-strip ops-wall-osd"><span>Detection logs <strong>{Array.isArray(logs) ? logList.length : '—'}</strong></span></span>
             </div>
 
             {error && (
@@ -96,12 +102,7 @@ export default function HighlightReelTool() {
 
             <div className="ops-split ops-split--rev">
                 <section className="panel ops-panel" aria-labelledby="reel-build">
-                    <div className="panel-head">
-                        <div>
-                            <h2 className="panel-title" id="reel-build">Build a reel</h2>
-                            <p className="panel-sub">Extract one tracked subject from a detection log.</p>
-                        </div>
-                    </div>
+                    <ModuleHead icon={Scissors} id="reel-build" title="Build a reel" sub="Extract one tracked subject from a detection log." />
                     <div className="panel-body ops-col-body">
                         <div className="form-group">
                             <label className="form-label" htmlFor="reel-log">Detection log</label>
@@ -160,15 +161,14 @@ export default function HighlightReelTool() {
                 </section>
 
                 <section className="panel ops-panel" aria-labelledby="reel-preview">
-                    <div className="panel-head">
-                        <div>
-                            <h2 className="panel-title" id="reel-preview">Reel preview</h2>
-                            <p className="panel-sub">
-                                {trimResult
-                                    ? `${segments.length} segment${segments.length === 1 ? '' : 's'} · ${trimResult.frames_written ?? '—'} frames written`
-                                    : 'The generated subject reel plays here.'}
-                            </p>
-                        </div>
+                    <ModuleHead
+                        icon={Clapperboard}
+                        id="reel-preview"
+                        title="Reel preview"
+                        sub={trimResult
+                            ? `${segments.length} segment${segments.length === 1 ? '' : 's'} · ${trimResult.frames_written ?? '—'} frames written`
+                            : 'The generated subject reel plays here.'}
+                    >
                         {trimResult ? (
                             <a
                                 href={footageAPI.serveUrl(trimResult.trimmed_video)}
@@ -178,7 +178,7 @@ export default function HighlightReelTool() {
                                 <Download size={16} strokeWidth={1.75} /> Download
                             </a>
                         ) : null}
-                    </div>
+                    </ModuleHead>
                     <div className="panel-body ops-col-body">
                         <div className="ops-reel-body">
                             <div className="ops-syn-stage vf vf--on-media">
@@ -217,19 +217,24 @@ export default function HighlightReelTool() {
             </div>
 
             <section className="panel ops-panel" aria-labelledby="reel-analytics">
-                <div className="panel-head">
-                    <div>
-                        <h2 className="panel-title" id="reel-analytics">Track analytics</h2>
-                        <p className="panel-sub">Floor heatmap, movement and timelines from the selected log.</p>
-                    </div>
-                </div>
+                    <ModuleHead icon={ScanLine} id="reel-analytics" title="Track analytics" sub="Floor heatmap, movement and timelines from the selected log." />
                 <div className="panel-body ops-col-body">
-                    <div className="kpi-strip ops-reel-kpis">
-                        <Metric label="Frames" value={ready ? analytics.frame_count ?? null : null} />
-                        <Metric label="Tracks" value={ready ? analytics.track_count ?? null : null} />
-                        <Metric label="Timelines" value={ready ? (analytics.timelines?.length ?? null) : null} />
-                        <Metric label="Fall candidates" value={ready ? (analytics.fall_candidates?.length ?? null) : null} />
-                    </div>
+                    <dl className="ops-reel-kpis">
+                        {[
+                            ['Frames', ready ? analytics.frame_count : null],
+                            ['Tracks', ready ? analytics.track_count : null],
+                            ['Timelines', ready ? analytics.timelines?.length : null],
+                            ['Fall candidates', ready ? analytics.fall_candidates?.length : null],
+                        ].map(([k, v]) => {
+                            const has = v != null && Number.isFinite(Number(v));
+                            return (
+                                <div key={k}>
+                                    <dt>{k}</dt>
+                                    <dd className={has ? '' : 'is-empty'}>{has ? Number(v).toLocaleString() : '—'}</dd>
+                                </div>
+                            );
+                        })}
+                    </dl>
 
                     {!ready ? (
                         <div className="empty-state ops-reel-empty">
@@ -247,7 +252,7 @@ export default function HighlightReelTool() {
                                             return (
                                                 <div
                                                     key={`${cell.row}-${cell.col}`}
-                                                    className={`ops-heat-cell ${v > 0.55 ? 'is-hot' : ''}`}
+                                                    className={`ops-heat-cell${v > 0.55 ? ' is-hot' : ''}${heatMax && Number(cell.count) === heatMax ? ' is-max' : ''}`}
                                                     style={{ '--heat': v }}
                                                     title={`${cell.count} samples`}
                                                 >

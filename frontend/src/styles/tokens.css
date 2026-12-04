@@ -2,34 +2,35 @@
  * OmniTrack design tokens — the ONLY place raw colour / type / spacing values live.
  * Components and pages use var(--…) only. JS reads these through lib/tokens.js.
  *
- * Identity "Viewfinder": AMOLED black / paper white, hairline structure,
- * one amber signal accent (CCTV on-screen-display heritage), mono OSD labels.
+ * Identity "Console": AMOLED black (dark) / cool paper (light) layers, one brand orange for
+ * selection, actions and highlighted data; blue stays for information and chart series.
  */
 
 :root {
     /* Type */
     --font-sans: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
     --font-mono: 'Geist Mono Variable', ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Consolas, monospace;
-    --text-2xs: 0.6875rem;   /* 11px — OSD labels */
-    --text-xs: 0.75rem;      /* 12px */
-    --text-sm: 0.8125rem;    /* 13px — dense UI */
-    --text-md: 0.875rem;     /* 14px — body */
+    --text-2xs: 0.75rem;     /* 12px — smallest label */
+    --text-xs: 0.8125rem;    /* 13px */
+    --text-sm: 0.875rem;     /* 14px — dense UI */
+    --text-md: 0.9375rem;    /* 15px — body */
     --text-lg: 1rem;
-    --text-xl: 1.25rem;
-    --text-2xl: 1.625rem;
-    --text-3xl: 2.5rem;      /* KPI numbers */
-    --text-4xl: 3rem;
-    --text-hero: clamp(3.5rem, 2rem + 4vw, 6rem); /* the one hero metric per page */
-    --text-display: clamp(2.25rem, 1.5rem + 2vw, 3.25rem); /* page titles */
-    --text-panel-title: clamp(1.25rem, 1rem + 0.7vw, 1.75rem); /* panel titles */
+    --text-xl: 1.1875rem;
+    --text-2xl: 1.5rem;
+    --text-3xl: 2.125rem;    /* KPI numbers */
+    --text-4xl: 2.75rem;
+    --text-hero: clamp(2.5rem, 1.9rem + 1.6vw, 3.25rem); /* the one hero metric per page */
+    --text-display: clamp(1.625rem, 1.35rem + 0.7vw, 2rem); /* page titles */
+    --text-panel-title: 1.1875rem; /* panel titles */
     --empty-min-h: 220px;    /* empty chart frame keeps the loaded footprint */
     --leading-tight: 1.15;
     --leading: 1.5;
     --tracking-tight: -0.022em;
-    --tracking-osd: 0.08em;
+    --tracking-osd: 0.06em;
     --weight-regular: 400;
     --weight-medium: 500;
     --weight-semibold: 600;
+    --weight-bold: 700;
 
     /* Space (4px grid) */
     --space-1: 4px;
@@ -44,16 +45,16 @@
 
     /* Shape */
     --radius-xs: 6px;
-    --radius-sm: 10px;       /* controls */
-    --radius-md: 16px;       /* inner cards */
-    --radius-lg: 22px;       /* panels */
+    --radius-sm: 9px;        /* controls */
+    --radius-md: 12px;       /* inner cards */
+    --radius-lg: 16px;       /* panels */
     --radius-full: 999px;
     --hairline: 1px;
 
     /* Layout */
-    --sidebar-w: 248px;
-    --topbar-h: 56px;
-    --content-max: 1680px;
+    --sidebar-w: 252px;
+    --topbar-h: 64px;
+    --content-max: none;
     --gutter: var(--space-6);
 
     /* Motion */
@@ -70,36 +71,40 @@
     --z-toast: 80;
 }
 
-/* ── Light: paper white ─────────────────────────────────────────── */
+/* ── Light: cool paper ─────────────────────────────────────────── */
 :root,
 :root.light {
     color-scheme: light;
-    --bg: #ffffff;
+    --bg: #eef0f4;
     --surface: #ffffff;
-    --surface-2: #f6f6f6;      /* insets, table heads, hover */
-    --surface-3: #ececec;      /* pressed / selected */
-    --panel: #f5f5f5;          /* tonal panel on white page */
-    --panel-border: transparent;
-    --raised: #ffffff;         /* chip / inner card floating on a panel */
-    --raised-border: #ebebeb;
-    --overlay: rgb(0 0 0 / 0.4);
-    --line: #e8e8e8;
-    --line-strong: #d4d4d4;
-    --text: #0a0a0a;
-    --text-2: #525252;         /* 7.8:1 on white */
-    --text-3: #6b6b6b;         /* 5.3:1 on white — smallest allowed ink */
-    --ink: #0a0a0a;            /* primary button fill */
+    --surface-2: #f1f4f8;      /* insets, table heads, hover */
+    --surface-3: #e6ebf2;      /* pressed / selected */
+    --panel: #ffffff;          /* cards on the grey page */
+    --panel-border: #e3e8ef;
+    --raised: #f7f9fc;         /* chip / inner card inside a panel */
+    --raised-border: #e3e8ef;
+    --chrome: #ffffff;         /* sidebar + top bar */
+    --overlay: rgb(11 26 46 / 0.45);
+    --line: #e3e8ef;
+    --line-strong: #cdd5e0;
+    --text: #0b1a2e;
+    --text-2: #4a5b72;         /* 7.0:1 on white */
+    --text-3: #64748b;         /* 4.8:1 on white — smallest allowed ink */
+    --ink: #c2410c;            /* primary button fill = brand orange (white text 5.2:1) */
     --ink-text: #ffffff;
-    --on-accent: #000000;      /* text on accent / status fills */
+    --on-accent: #ffffff;      /* text on accent / status fills */
     --on-status: #ffffff;
 
-    --accent: #b45309;         /* amber, text-safe on white (5.0:1) */
-    --accent-strong: #92400e;
-    --accent-fill: #f59e0b;    /* marks, dots, indicators */
-    --accent-soft: #fff7e6;
-    --accent-line: #fbd38d;
-    --accent-2: #5b5fe0;       /* periwinkle: selection / comparison (5.4:1) */
-    --accent-2-soft: #eef0ff;
+    --accent: #c2410c;         /* brand orange, text-safe on white (5.2:1) */
+    --accent-strong: #9a3412;
+    --accent-fill: #ea580c;    /* marks, active fills */
+    --accent-soft: #fff1e8;
+    --accent-line: #fdc9a8;
+    --signal: #e8730f;         /* live / highlighted data */
+    --signal-text: #b45309;
+    --signal-soft: #fff3e8;
+    --accent-2: #6d4fd8;       /* comparison (5.6:1) */
+    --accent-2-soft: #f1edff;
 
     --danger: #c81e1e;
     --danger-soft: #fdecec;
@@ -108,101 +113,133 @@
     --warn-soft: #fff4e5;
     --warn-line: #f8cc8f;
     --success: #15803d;
-    --success-soft: #eaf7ef;
+    --success-soft: #e9f7ee;
     --success-line: #a7dcb9;
     --info: #0b63b6;
     --info-soft: #eaf3fc;
     --info-line: #a9cdf0;
     --rec: #e5252a;            /* live / recording dot */
 
-    --focus: #0a0a0a;
-    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.05);
-    --shadow-lg: 0 12px 40px -12px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.06);
+    --focus: #c2410c;
+    --shadow-sm: 0 1px 2px rgb(15 30 55 / 0.05), 0 1px 1px rgb(15 30 55 / 0.03);
+    --shadow-md: 0 4px 14px -6px rgb(15 30 55 / 0.12), 0 1px 2px rgb(15 30 55 / 0.05);
+    --shadow-lg: 0 18px 48px -16px rgb(15 30 55 / 0.25), 0 2px 6px rgb(15 30 55 / 0.06);
     --scrim-video: #000000;    /* camera letterbox stays black in both themes */
     --on-media: #ffffff;       /* text / brackets over video, both themes */
 
-    /* Charts — validated categorical order (dataviz validator, surface #fff) */
-    --chart-1: #2a78d6;
-    --chart-2: #eb6834;
+    /* Charts — categorical order (surface #fff) */
+    --chart-1: #1c6fd1;
+    --chart-2: #e8730f;
     --chart-3: #1baf7a;
-    --chart-4: #eda100;
-    --chart-5: #e87ba4;
-    --chart-6: #008300;
-    --chart-7: #6250d6;
+    --chart-4: #c98500;
+    --chart-5: #d6538a;
+    --chart-6: #2f8f2f;
+    --chart-7: #6d4fd8;
     --chart-8: #e34948;
-    --chart-neutral: #dcdcdc;   /* non-highlighted bars */
-    --chart-highlight: #f59e0b;
-    --chart-grid: #e6e6e6;
-    --chart-axis: #6b6b6b;
-    --chart-tooltip-bg: #0a0a0a;
+    --chart-neutral: #cfd8e4;   /* non-highlighted bars */
+    --chart-bar: #1c6fd1;       /* measured bars */
+    --chart-highlight: #e8730f;
+    --chart-grid: #e6ebf2;
+    --chart-axis: #64748b;
+    --chart-tooltip-bg: #0b1a2e;
     --chart-tooltip-text: #ffffff;
-    --chart-seq-lo: #cde2fb;
-    --chart-seq-hi: #184f95;
+    --chart-seq-lo: #d6e6fa;
+    --chart-seq-hi: #154a8f;
+
+    /* Tactile modules (direction A): shaded surface, top highlight edge, soft drop */
+    --module-top: #ffffff;
+    --module-bottom: #f7f8fa;
+    --module-edge: rgb(255 255 255 / 1);
+    --module-shadow: 0 1px 2px rgb(15 30 55 / 0.06), 0 12px 28px -20px rgb(15 30 55 / 0.28);
+    --key-top: #ffffff;
+    --key-bottom: #eef1f5;
+    --key-edge: rgb(255 255 255 / 1);
+    --key-shadow: 0 1px 1px rgb(15 30 55 / 0.08);
+    --key-pressed: inset 0 1px 3px rgb(15 30 55 / 0.14);
+    --glow: 0.35;
 }
 
 /* ── Dark: AMOLED black ─────────────────────────────────────────── */
 :root.dark {
     color-scheme: dark;
     --bg: #000000;
-    --surface: #000000;
-    --surface-2: #0d0d0d;
-    --surface-3: #171717;
-    --panel: #0a0a0a;
-    --panel-border: #1a1a1a;
-    --raised: #141414;
-    --raised-border: #222222;
-    --overlay: rgb(0 0 0 / 0.72);
-    --line: #1f1f1f;
-    --line-strong: #2e2e2e;
-    --text: #f5f5f5;
-    --text-2: #a3a3a3;         /* 8.6:1 on black */
-    --text-3: #808080;         /* 5.3:1 on black */
-    --ink: #f5f5f5;
-    --ink-text: #000000;
-    --on-accent: #000000;
+    --surface: #050506;
+    --surface-2: #0b0b0d;
+    --surface-3: #141417;
+    --panel: #08080a;
+    --panel-border: #232329;
+    --raised: #0a0a0c;
+    --raised-border: #1c1c21;
+    --chrome: #000000;         /* sidebar + top bar */
+    --overlay: rgb(0 0 0 / 0.75);
+    --line: #16161a;
+    --line-strong: #24242a;
+    --text: #ffffff;
+    --text-2: #c2c6cf;         /* 11:1 on panel */
+    --text-3: #8e939e;         /* 6.4:1 on panel */
+    --ink: #ff6b2c;
+    --ink-text: #140600;
+    --on-accent: #140600;
     --on-status: #000000;
 
-    --accent: #ffb224;
-    --accent-strong: #ffc451;
-    --accent-fill: #ffb224;
-    --accent-soft: #1f1606;
-    --accent-line: #4d3609;
-    --accent-2: #8b90ff;
-    --accent-2-soft: #12132b;
+    --accent: #ff8a4c;         /* brand orange, text-safe on black */
+    --accent-strong: #ffa877;
+    --accent-fill: #ff6b2c;
+    --accent-soft: #1f0d05;
+    --accent-line: #5a2810;
+    --signal: #ff9a3c;
+    --signal-text: #ffae63;
+    --signal-soft: #221307;
+    --accent-2: #a594ff;
+    --accent-2-soft: #17142e;
 
-    --danger: #ff5f57;
-    --danger-soft: #220b0a;
-    --danger-line: #4f1a17;
-    --warn: #ff9f0a;
-    --warn-soft: #201303;
-    --warn-line: #4a2d06;
-    --success: #32d74b;
-    --success-soft: #07190b;
-    --success-line: #154320;
-    --info: #5ac8fa;
-    --info-soft: #06161f;
-    --info-line: #123b4f;
-    --rec: #ff3b30;
+    --danger: #ff6b63;
+    --danger-soft: #220b0d;
+    --danger-line: #521c21;
+    --warn: #ffab40;
+    --warn-soft: #211607;
+    --warn-line: #523b12;
+    --success: #3ddc97;
+    --success-soft: #071d14;
+    --success-line: #154a35;
+    --info: #6cc0ff;
+    --info-soft: #0b1d30;
+    --info-line: #1f4266;
+    --rec: #ff4d4d;
 
-    --focus: #ffb224;
+    --focus: #ff8a4c;
     --shadow-sm: none;
-    --shadow-lg: 0 0 0 1px var(--line-strong), 0 24px 64px -16px rgb(0 0 0 / 0.9);
+    --shadow-md: 0 8px 24px -12px rgb(0 0 0 / 0.6);
+    --shadow-lg: 0 0 0 1px var(--line-strong), 0 24px 64px -16px rgb(0 0 0 / 0.8);
 
-    /* Charts — validated categorical order (surface #0a0a0a) */
-    --chart-1: #3987e5;
-    --chart-2: #d95926;
-    --chart-3: #199e70;
-    --chart-4: #c98500;
-    --chart-5: #d55181;
-    --chart-6: #0ca30c;
-    --chart-7: #9085e9;
-    --chart-8: #e66767;
-    --chart-neutral: #2a2a2a;
-    --chart-highlight: #ffb224;
-    --chart-grid: #1a1a1a;
-    --chart-axis: #808080;
-    --chart-tooltip-bg: #f5f5f5;
+    /* Charts — categorical order (surface #0b0b0d) */
+    --chart-1: #4fb3ff;
+    --chart-2: #ff9a3c;
+    --chart-3: #3ddc97;
+    --chart-4: #f2c14e;
+    --chart-5: #f07aa8;
+    --chart-6: #7bd36f;
+    --chart-7: #a594ff;
+    --chart-8: #ff6b63;
+    --chart-neutral: #1f1f24;
+    --chart-bar: #4fb3ff;
+    --chart-highlight: #ff9a3c;
+    --chart-grid: #1a1a1f;
+    --chart-axis: #868b96;
+    --chart-tooltip-bg: #f4f5f7;
     --chart-tooltip-text: #000000;
-    --chart-seq-lo: #184f95;
-    --chart-seq-hi: #9ec5f4;
+    --chart-seq-lo: #102a47;
+    --chart-seq-hi: #9bd3ff;
+
+    /* Tactile modules (direction A) */
+    --module-top: #0d0d10;
+    --module-bottom: #070709;
+    --module-edge: rgb(255 255 255 / 0.07);
+    --module-shadow: 0 1px 0 rgb(0 0 0 / 0.9), 0 18px 36px -22px rgb(0 0 0 / 1);
+    --key-top: #121214;
+    --key-bottom: #0b0b0d;
+    --key-edge: rgb(255 255 255 / 0.05);
+    --key-shadow: 0 1px 0 rgb(0 0 0 / 0.8);
+    --key-pressed: inset 0 2px 4px rgb(0 0 0 / 0.6);
+    --glow: 0.7;
 }

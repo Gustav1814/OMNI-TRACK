@@ -11,7 +11,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-    ArrowLeftRight, Check, Pencil, RefreshCw, Trash2, Undo2, X,
+    ArrowLeftRight, Cctv, Check, Pencil, RefreshCw, Trash2, Undo2, X,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { zonesAPI } from '../../services/api';
@@ -31,7 +31,6 @@ const TYPE_LABELS = {
  *  Restricted areas wear the danger token instead of a series colour. */
 const TYPE_ORDER = Object.keys(TYPE_LABELS).filter((k) => k !== 'restricted');
 const typeSlot = (type) => Math.max(0, TYPE_ORDER.indexOf(type));
-const swatchClass = (type) => (type === 'restricted' ? 'swatch swatch-danger' : `swatch swatch-${typeSlot(type) + 1}`);
 
 const EMPTY_FORM = { name: '', zone_type: 'crowd', capacity: '', lane: '', in_sign: 1 };
 
@@ -487,6 +486,34 @@ export default function ZoneEditor({ cameras = [], canEdit = false }) {
         restricted: 'Raises a high-priority alert, with a snapshot and clip, when someone is inside for 2 s.',
     }[form.zone_type];
 
+    const typeKeys = (value, onChange, disabled = false) => (
+        <div className="zone-types" role="group" aria-label="Zone type">
+            {Object.entries(TYPE_LABELS).map(([type, label]) => (
+                <button
+                    key={type}
+                    type="button"
+                    className="zone-type-key"
+                    aria-pressed={value === type}
+                    disabled={disabled && value !== type}
+                    onClick={() => onChange(type)}
+                >
+                    <span className="zone-led" style={{ '--led': zoneColor(type) }} aria-hidden="true" />
+                    <span>{label}</span>
+                </button>
+            ))}
+        </div>
+    );
+
+    const hints = mode === 'draw'
+        ? (isLine
+            ? [['Click', 'two points for the line'], ['Esc', 'cancel']]
+            : [['Click', `add a point (${draft.length} so far)`], ['Enter', 'or double-click to close'], ['⌫', 'remove last'], ['Esc', 'cancel']])
+        : mode === 'reshape'
+            ? (isLine
+                ? [['Drag', 'the ends or the line to adjust, then Save']]
+                : [['Drag', 'a point to reshape'], ['Drag', 'an edge dot to add a point'], ['Double-click', 'a point to remove it'], ['Drag', 'the shape to move it']])
+            : null;
+
     if (!cameras.length) {
         return (
             <div className="empty-state">
@@ -499,18 +526,26 @@ export default function ZoneEditor({ cameras = [], canEdit = false }) {
 
     return (
         <div className="zone-editor">
-            <div>
+            <div className="zone-stage">
                 <div className="zone-toolbar">
-                    <label className="sr-only" htmlFor="zone-camera">Camera</label>
-                    <select id="zone-camera" className="form-select" value={cameraId} onChange={(e) => setCameraId(e.target.value)} disabled={editingGeometry}>
-                        {cameras.map((c) => <option key={c.id} value={c.id}>{c.name || `Camera ${c.id}`}</option>)}
-                    </select>
-                    <button type="button" className="btn btn-secondary btn-xs" onClick={snap.reload} disabled={snap.loading}>
-                        <RefreshCw size={14} strokeWidth={1.75} /> {snap.loading ? 'Loading frame…' : 'Refresh frame'}
+                    <div className="zone-select">
+                        <Cctv size={15} strokeWidth={1.8} aria-hidden />
+                        <label className="sr-only" htmlFor="zone-camera">Camera</label>
+                        <select id="zone-camera" className="form-select" value={cameraId} onChange={(e) => setCameraId(e.target.value)} disabled={editingGeometry}>
+                            {cameras.map((c) => <option key={c.id} value={c.id}>{c.name || `Camera ${c.id}`}</option>)}
+                        </select>
+                    </div>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={snap.reload} disabled={snap.loading}>
+                        <RefreshCw size={14} strokeWidth={1.75} className={snap.loading ? 'spin' : undefined} /> {snap.loading ? 'Loading frame…' : 'Refresh frame'}
                     </button>
+                    <span className="zone-toolbar-status">
+                        <span className={`pill ${snap.source === 'live' ? 'pill-success' : snap.url ? 'pill-neutral' : 'pill-warn'}`}>
+                            {snap.source === 'live' ? 'Live frame' : snap.url ? 'Frame from source' : 'No frame'}
+                        </span>
+                    </span>
                 </div>
 
-                <div className={`zone-canvas vf vf--on-media ${mode === 'draw' ? 'drawing' : ''}`} style={{ aspectRatio: String(aspect) }}>
+                <div className={`zone-canvas vf vf--on-media ${mode === 'draw' ? 'drawing' : ''} ${editingGeometry ? 'is-editing' : ''}`} style={{ aspectRatio: String(aspect) }}>
                     {snap.url ? (
                         <img
                             src={snap.url}
@@ -545,27 +580,33 @@ export default function ZoneEditor({ cameras = [], canEdit = false }) {
                         {zones.map(renderZone)}
                         {renderDraft()}
                     </svg>
+                    {editingGeometry ? (
+                        <div className="zone-mode-osd" aria-hidden="true">
+                            <span className="zone-led" style={{ '--led': draftColor }} />
+                            <strong>{mode === 'draw' ? 'Drawing' : 'Adjusting'}</strong>
+                            <span>{TYPE_LABELS[form.zone_type]}</span>
+                            <span className="zone-mode-count">{draft.length} {draft.length === 1 ? 'point' : 'points'}</span>
+                        </div>
+                    ) : null}
                     <div className="osd-strip zone-osd" aria-hidden="true">
                         <span>
                             <i className={`live-dot ${snap.source === 'live' ? 'is-live' : ''}`} />
-                            {snap.source === 'live' ? 'Live frame' : snap.url ? 'Frame from source' : 'No frame'}
+                            CAM {String(cameraId).padStart(2, '0')}
                         </span>
                         <strong>{selectedCamera?.name || (cameraId ? `Camera ${cameraId}` : '')}</strong>
                         <span>{snap.takenAt ? snap.takenAt.toLocaleTimeString([], { hour12: false }) : ''}</span>
                     </div>
                 </div>
 
-                <p className="zone-help">
-                    {mode === 'draw'
-                        ? (isLine
-                            ? 'Click two points for the line. Esc cancels.'
-                            : `Click to add points (${draft.length} so far). Click the first point, double-click or press Enter to close. Backspace removes the last point, Esc cancels.`)
-                        : mode === 'reshape'
-                            ? (isLine
-                                ? 'Drag the ends or the line to adjust, then Save.'
-                                : 'Drag points to reshape, drag a small dot on an edge to add a point, double-click a point to remove it, or drag the shape to move it. Then Save.')
-                            : 'People are placed by the bottom-centre of their box (where they stand), so draw zones on the floor.'}
-                </p>
+                {hints ? (
+                    <p className="zone-hints">
+                        {hints.map(([key, text], i) => (
+                            <span key={i}><kbd className="ui-kbd">{key}</kbd> {text}</span>
+                        ))}
+                    </p>
+                ) : (
+                    <p className="zone-help">People are placed by the bottom-centre of their box (where they stand), so draw zones on the floor.</p>
+                )}
             </div>
 
             <div className="zone-side">
@@ -573,27 +614,22 @@ export default function ZoneEditor({ cameras = [], canEdit = false }) {
                 {listError ? <div className="alert-banner danger" role="alert">{listError}</div> : null}
 
                 {canEdit && (editingGeometry ? (
-                    <div className="zone-form">
-                        <div className="form-group">
-                        <label className="form-label" htmlFor="zone-type">Type</label>
-                        <select
-                            id="zone-type"
-                            className="form-select"
-                            value={form.zone_type}
-                            disabled={Boolean(selected)}
-                            onChange={(e) => {
-                                const t = e.target.value;
-                                setForm((f) => ({ ...f, zone_type: t }));
-                                if ((t === 'entry_line') !== isLine) { setDraft([]); setMode('draw'); }
-                            }}
-                        >
-                            {Object.entries(TYPE_LABELS).map(([t, l]) => <option key={t} value={t}>{l}</option>)}
-                        </select>
-                        <span className="form-hint">{typeHint}</span>
+                    <div className="zone-card zone-form is-editing">
+                        <div className="zone-card-head">
+                            <span className="zone-card-title">{selected ? `Edit “${selected.name}”` : 'New zone'}</span>
+                            <span className="pill pill-accent">{mode === 'draw' ? 'Drawing' : 'Adjusting'}</span>
                         </div>
                         <div className="form-group">
-                        <label className="form-label" htmlFor="zone-name">Name</label>
-                        <input id="zone-name" className="form-input" value={form.name} maxLength={100} placeholder="e.g. Front aisle" onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+                            <span className="form-label" id="zone-type-label">Type</span>
+                            {typeKeys(form.zone_type, (type) => {
+                                setForm((f) => ({ ...f, zone_type: type }));
+                                if ((type === 'entry_line') !== isLine) { setDraft([]); setMode('draw'); }
+                            }, Boolean(selected))}
+                            <span className="form-hint">{typeHint}</span>
+                        </div>
+                        <div className="form-group">
+                            <label className="form-label" htmlFor="zone-name">Name</label>
+                            <input id="zone-name" className="form-input" value={form.name} maxLength={100} placeholder="e.g. Front aisle" onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
                         </div>
                         {form.zone_type === 'crowd' && (
                             <div className="form-group">
@@ -608,95 +644,103 @@ export default function ZoneEditor({ cameras = [], canEdit = false }) {
                                 <span className="form-hint">Give a queue and its counter the same lane.</span>
                             </div>
                         )}
-                        {form.zone_type === 'entry_line' && (
-                            <div><button type="button" className="btn btn-secondary btn-sm" onClick={() => setForm((f) => ({ ...f, in_sign: -f.in_sign }))}>
-                                <ArrowLeftRight size={14} strokeWidth={1.75} /> Flip entry direction
-                            </button></div>
+                        {(form.zone_type === 'entry_line' || (mode === 'draw' && !isLine) || (selected && mode !== 'draw')) && (
+                            <div className="zone-steps">
+                                {form.zone_type === 'entry_line' && (
+                                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setForm((f) => ({ ...f, in_sign: -f.in_sign }))}>
+                                        <ArrowLeftRight size={14} strokeWidth={1.75} /> Flip entry direction
+                                    </button>
+                                )}
+                                {mode === 'draw' && !isLine && (
+                                    <>
+                                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDraft((p) => p.slice(0, -1))} disabled={!draft.length}>
+                                            <Undo2 size={14} strokeWidth={1.75} /> Undo point
+                                        </button>
+                                        <button type="button" className="btn btn-secondary btn-sm" onClick={finishDraw} disabled={draft.length < minPts}>
+                                            <Check size={14} strokeWidth={1.75} /> Close shape
+                                        </button>
+                                    </>
+                                )}
+                                {selected && mode !== 'draw' && (
+                                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setDraft([]); setMode('draw'); }}>
+                                        <Pencil size={14} strokeWidth={1.75} /> Redraw
+                                    </button>
+                                )}
+                            </div>
                         )}
-                        <div className="adm-actions">
-                            {mode === 'draw' && !isLine && (
-                                <>
-                                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDraft((p) => p.slice(0, -1))} disabled={!draft.length}>
-                                        <Undo2 size={14} strokeWidth={1.75} /> Undo point
-                                    </button>
-                                    <button type="button" className="btn btn-secondary btn-sm" onClick={finishDraw} disabled={draft.length < minPts}>
-                                        <Check size={14} strokeWidth={1.75} /> Close shape
-                                    </button>
-                                </>
-                            )}
-                            {selected && mode !== 'draw' && (
-                                <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setDraft([]); setMode('draw'); }}>
-                                    <Pencil size={14} strokeWidth={1.75} /> Redraw
-                                </button>
-                            )}
-                            <button type="button" className="btn btn-primary btn-sm" onClick={save} disabled={busy || draft.length < minPts}>
-                                <Check size={14} strokeWidth={1.75} /> {selected ? 'Save changes' : 'Save zone'}
+                        <div className="zone-commit">
+                            <button type="button" className="btn btn-primary" onClick={save} disabled={busy || draft.length < minPts}>
+                                <Check size={15} strokeWidth={2} /> {selected ? 'Save changes' : 'Save zone'}
                             </button>
-                            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { cancel(); setSelectedId(null); }}>
-                                <X size={14} strokeWidth={1.75} /> Cancel
+                            <button type="button" className="btn btn-secondary" onClick={() => { cancel(); setSelectedId(null); }}>
+                                <X size={15} strokeWidth={2} /> Cancel
                             </button>
                         </div>
                     </div>
                 ) : (
-                    <div className="zone-new">
-                        <label className="sr-only" htmlFor="zone-new-type">Zone type</label>
-                        <select id="zone-new-type" className="form-select" value={form.zone_type} onChange={(e) => setForm((f) => ({ ...f, zone_type: e.target.value }))}>
-                            {Object.entries(TYPE_LABELS).map(([t, l]) => <option key={t} value={t}>{l}</option>)}
-                        </select>
-                        <button type="button" className="btn btn-primary btn-sm" onClick={startNew} disabled={!cameraId}>
-                            <Pencil size={14} strokeWidth={1.75} /> Draw zone
+                    <div className="zone-card zone-new">
+                        <div className="zone-card-head">
+                            <span className="zone-card-title">Draw a zone</span>
+                            <span className="zone-card-meta">Pick a type</span>
+                        </div>
+                        {typeKeys(form.zone_type, (type) => setForm((f) => ({ ...f, zone_type: type })))}
+                        <p className="form-hint">{typeHint}</p>
+                        <button type="button" className="btn btn-primary btn-block" onClick={startNew} disabled={!cameraId}>
+                            <Pencil size={15} strokeWidth={1.9} /> Draw {TYPE_LABELS[form.zone_type].toLowerCase()}
                         </button>
                     </div>
                 ))}
                 {!canEdit && <p className="zone-help">Only admins can add or change zones.</p>}
 
-                <div>
-                <div className="zone-list-head">
-                    <span className="osd">Zones on this camera</span>
-                    <span className="count-badge">{zones.length}</span>
-                </div>
-                {zones.length === 0 ? (
-                    <div className="empty-state">
-                        <span className="empty-state-title">No zones yet</span>
-                        Pick a type and draw on the frame. Zone analytics only run where zones exist.
+                <div className="zone-list-wrap">
+                    <div className="zone-list-head">
+                        <span className="zone-card-title">Zones on this camera</span>
+                        <span className="count-badge">{zones.length}</span>
                     </div>
-                ) : (
-                    <div className="zone-list">
-                        {zones.map((z) => {
-                            const lz = liveByZone[z.id];
-                            return (
-                                <div
-                                    key={z.id}
-                                    className={`zone-list-row ${z.id === selectedId ? 'active' : ''}`}
-                                    onClick={() => mode === 'idle' && setSelectedId(z.id === selectedId ? null : z.id)}
-                                >
-                                    <div>
-                                        <div className="zone-list-name">
-                                            <span className={swatchClass(z.zone_type)} aria-hidden="true" />
-                                            <span>{z.name}</span>
+                    {zones.length === 0 ? (
+                        <div className="empty-state zone-empty">
+                            <span className="empty-state-title">No zones yet</span>
+                            Pick a type and draw on the frame. Zone analytics only run where zones exist.
+                        </div>
+                    ) : (
+                        <div className="zone-list">
+                            {zones.map((z) => {
+                                const lz = liveByZone[z.id];
+                                return (
+                                    <div
+                                        key={z.id}
+                                        className={`zone-list-row ${z.id === selectedId ? 'active' : ''}`}
+                                        onClick={() => mode === 'idle' && setSelectedId(z.id === selectedId ? null : z.id)}
+                                    >
+                                        <span className="zone-led" style={{ '--led': zoneColor(z.zone_type) }} aria-hidden="true" />
+                                        <div className="zone-list-copy">
+                                            <div className="zone-list-name">{z.name}</div>
+                                            <div className="zone-sub">
+                                                {TYPE_LABELS[z.zone_type]}
+                                                {z.capacity ? ` · capacity ${z.capacity}` : ''}
+                                                {z.lane ? ` · lane ${z.lane}` : ''}
+                                            </div>
                                         </div>
-                                        <div className="zone-sub">
-                                            {TYPE_LABELS[z.zone_type]}
-                                            {z.capacity ? ` · capacity ${z.capacity}` : ''}
-                                            {z.lane ? ` · lane ${z.lane}` : ''}
-                                            {lz ? (z.zone_type === 'entry_line' ? ` · in ${lz.entries ?? 0}, out ${lz.exits ?? 0}` : ` · now ${lz.count ?? 0}`) : ''}
-                                        </div>
+                                        {lz ? (
+                                            <span className="zone-live" title="Live from the pipeline">
+                                                {z.zone_type === 'entry_line' ? `in ${lz.entries ?? 0} · out ${lz.exits ?? 0}` : `${lz.count ?? 0} now`}
+                                            </span>
+                                        ) : null}
+                                        {canEdit && mode === 'idle' && (
+                                            <div className="adm-table-actions">
+                                                <button type="button" className="btn btn-ghost btn-xs btn-icon" title="Edit" aria-label={`Edit ${z.name}`} onClick={(e) => { e.stopPropagation(); startEdit(z); }}>
+                                                    <Pencil size={14} strokeWidth={1.75} />
+                                                </button>
+                                                <button type="button" className="btn btn-ghost btn-xs btn-icon" title="Delete" aria-label={`Delete ${z.name}`} disabled={busy} onClick={(e) => { e.stopPropagation(); remove(z); }}>
+                                                    <Trash2 size={14} strokeWidth={1.75} />
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
-                                    {canEdit && mode === 'idle' && (
-                                        <div className="adm-table-actions">
-                                            <button type="button" className="btn btn-ghost btn-xs btn-icon" title="Edit" aria-label={`Edit ${z.name}`} onClick={(e) => { e.stopPropagation(); startEdit(z); }}>
-                                                <Pencil size={14} strokeWidth={1.75} />
-                                            </button>
-                                            <button type="button" className="btn btn-ghost btn-xs btn-icon" title="Delete" aria-label={`Delete ${z.name}`} disabled={busy} onClick={(e) => { e.stopPropagation(); remove(z); }}>
-                                                <Trash2 size={14} strokeWidth={1.75} />
-                                            </button>
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
+                                );
+                            })}
+                        </div>
+                    )}
                 </div>
             </div>
         </div>

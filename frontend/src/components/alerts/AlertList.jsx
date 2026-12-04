@@ -1,13 +1,13 @@
 /**
- * Alert rows: severity, store-local time, what happened, where, evidence
- * thumbnails and acknowledgement state. Clicking a row opens the evidence modal.
+ * Alert rows: severity (LED + text), evidence thumbnail, what happened, where, store-local
+ * time and acknowledgement. Clicking a row opens the evidence modal.
  */
 
 import React from 'react';
-import { Check, CheckCheck, Film } from 'lucide-react';
+import { Check, CheckCheck, Film, ImageOff } from 'lucide-react';
 import { EvidenceThumb } from './EvidenceMedia';
 import {
-    DASH, cameraLabel, fmtStoreTime, kindLabel, relTime, severityTone, sourceLabel, titleCase,
+    cameraLabel, fmtStoreTime, kindLabel, relTime, severityTone, sourceLabel, titleCase,
 } from './alertFormat';
 
 export const alertKey = (a) => `${a.source}:${a.id}`;
@@ -17,10 +17,10 @@ export default function AlertList({ items, tz, isAdmin, onOpen, onAck, ackingKey
         <div className="ops-alerts" role="list">
             <div className="ops-alert ops-alert--head" aria-hidden>
                 <span>Severity</span>
-                <span>Time</span>
+                <span>Evidence</span>
                 <span>Alert</span>
                 <span>Where</span>
-                <span>Evidence</span>
+                <span>Time</span>
                 <span className="ops-alert-end">Status</span>
             </div>
             {items.map((a) => {
@@ -29,12 +29,12 @@ export default function AlertList({ items, tz, isAdmin, onOpen, onAck, ackingKey
                 const evidence = Array.isArray(a.evidence) ? a.evidence : [];
                 const snaps = evidence.filter((e) => e.kind === 'snapshot');
                 const clips = evidence.filter((e) => e.kind === 'clip');
-                const thumbs = [...snaps.slice(0, 2), ...(snaps.length ? [] : clips.slice(0, 1))];
+                const lead = snaps[0] || clips[0] || null;
                 return (
                     <div
                         key={key}
                         role="listitem"
-                        className={`ops-alert is-${tone} ${a.acked ? 'is-acked' : ''}`}
+                        className={`ops-alert is-${tone}${a.acked ? ' is-acked' : ' is-open'}`}
                         onClick={() => onOpen(a)}
                         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(a); } }}
                         tabIndex={0}
@@ -43,9 +43,22 @@ export default function AlertList({ items, tz, isAdmin, onOpen, onAck, ackingKey
                         <span className="ops-alert-sev">
                             <span className={`pill pill-${tone}`}>{a.severity ? titleCase(a.severity) : 'Alert'}</span>
                         </span>
-                        <span className="ops-alert-cell ops-alert-time">
-                            <strong>{fmtStoreTime(a.ts, tz, { seconds: false })}</strong>
-                            <span>{relTime(a.ts)}</span>
+                        <span className="ops-alert-evidence">
+                            {lead ? (
+                                <>
+                                    <EvidenceThumb item={lead} size="sm" />
+                                    {evidence.length > 1 ? (
+                                        <span className="ops-alert-clips" title={`${snaps.length} snapshot(s), ${clips.length} clip(s)`}>
+                                            {clips.length ? <Film size={12} strokeWidth={1.9} aria-hidden /> : null}
+                                            +{evidence.length - 1}
+                                        </span>
+                                    ) : null}
+                                </>
+                            ) : (
+                                <span className="ops-alert-noev" title="No evidence captured">
+                                    <ImageOff size={14} strokeWidth={1.75} aria-hidden />
+                                </span>
+                            )}
                         </span>
                         <span className="ops-alert-cell ops-alert-what">
                             <strong>{kindLabel(a.kind)}</strong>
@@ -55,17 +68,9 @@ export default function AlertList({ items, tz, isAdmin, onOpen, onAck, ackingKey
                             <strong>{cameraLabel(a.camera_name, a.camera_id)}</strong>
                             <span>{a.zone_name || sourceLabel(a.source)}</span>
                         </span>
-                        <span className="ops-alert-evidence">
-                            {evidence.length === 0 ? <span className="ops-muted">{DASH}</span> : (
-                                <>
-                                    {thumbs.map((e) => <EvidenceThumb key={e.id} item={e} />)}
-                                    {clips.length > 0 && snaps.length > 0 ? (
-                                        <span className="ops-alert-clips" title={`${clips.length} clip(s)`}>
-                                            <Film size={14} strokeWidth={1.75} aria-hidden /> {clips.length}
-                                        </span>
-                                    ) : null}
-                                </>
-                            )}
+                        <span className="ops-alert-cell ops-alert-time">
+                            <strong>{fmtStoreTime(a.ts, tz, { seconds: false })}</strong>
+                            <span>{relTime(a.ts)}</span>
                         </span>
                         <span
                             className="ops-alert-status ops-alert-end"
@@ -81,7 +86,7 @@ export default function AlertList({ items, tz, isAdmin, onOpen, onAck, ackingKey
                             ) : isAdmin ? (
                                 <button
                                     type="button"
-                                    className="btn btn-secondary btn-xs"
+                                    className="btn btn-secondary btn-xs ops-ack"
                                     onClick={() => onAck(a)}
                                     disabled={ackingKey === key}
                                 >

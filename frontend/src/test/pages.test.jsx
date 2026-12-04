@@ -83,14 +83,6 @@ describe('pages render with an empty backend', () => {
     }
 });
 
-describe('EvaluationPage', () => {
-    it('shows an empty state and no numbers when nothing was measured', async () => {
-        await renderPage(pages['../pages/EvaluationPage.jsx']);
-        expect(screen.getByText(/No evaluation results yet/i)).toBeInTheDocument();
-        expect(calls.some(([n]) => n === 'evaluationAPI.summary')).toBe(true);
-    });
-});
-
 describe('HubPage', () => {
     const Alerts = ({ embedded }) => <p>alerts view {embedded ? 'embedded' : 'standalone'}</p>;
     const Captures = () => <p>captures view</p>;

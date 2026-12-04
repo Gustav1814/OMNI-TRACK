@@ -5,16 +5,19 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { KeyRound, LogOut, UserPlus, Unlock, Trash2 } from 'lucide-react';
+import { KeyRound, LogOut, MonitorSmartphone, UserPlus, Unlock, Trash2, Users } from 'lucide-react';
 import { apiErrorMessage, authAPI, logout, tokenStore } from '../services/api';
 import { useToast } from '../contexts/ToastContext';
+import { ModuleHead } from './ui';
 
 const MIN_PW = 10;
 const ROLES = ['viewer', 'operator', 'admin'];
 
-/** Password and sessions. The identity (name, role) is shown by the Settings page header block. */
-export default function AccountPanel({ me }) {
-    const navigate = useNavigate();
+const initials = (u) => String(u?.full_name || u?.username || '?')
+    .split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+
+/** Password change. The identity (name, role) is shown by the Settings page identity module. */
+export function PasswordPanel({ me }) {
     const { toast } = useToast();
     const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
     const [busy, setBusy] = useState(false);
@@ -36,34 +39,22 @@ export default function AccountPanel({ me }) {
         } finally { setBusy(false); }
     };
 
-    const signOut = async (allSessions) => {
-        await logout({ allSessions });
-        navigate('/login');
-    };
-
     return (
-        <div className="panel">
+        <section className="panel adm-module">
             <div className="panel-body">
+                <ModuleHead icon={KeyRound} title="Password" sub="Changing it signs out every other session." />
                 {me?.role && me.role !== 'admin' && (
-                    <>
-                        <p className="adm-inline-note">
-                            {me.role === 'operator' ? 'Operator access: you can run feeds but not change users or security.' : 'Read-only access. Changes need an administrator.'}
-                        </p>
-                        <div className="adm-divider" />
-                    </>
+                    <p className="adm-inline-note adm-gap-b">
+                        {me.role === 'operator' ? 'Operator access: you can run feeds but not change users or security.' : 'Read-only access. Changes need an administrator.'}
+                    </p>
                 )}
-
-                <form onSubmit={changePassword}>
-                    <div className="adm-group-head">
-                        <h3 className="adm-group-title">Password</h3>
-                        <p className="adm-group-sub">Changing it signs out every other session.</p>
+                <form onSubmit={changePassword} className="adm-form-stack">
+                    <div className="form-group">
+                        <label className="form-label" htmlFor="pw-current">Current password</label>
+                        <input id="pw-current" className="form-input" type="password" autoComplete="current-password"
+                            value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} required />
                     </div>
                     <div className="form-row">
-                        <div className="form-group">
-                            <label className="form-label" htmlFor="pw-current">Current password</label>
-                            <input id="pw-current" className="form-input" type="password" autoComplete="current-password"
-                                value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} required />
-                        </div>
                         <div className="form-group">
                             <label className="form-label" htmlFor="pw-next">New password</label>
                             <input id="pw-next" className="form-input" type="password" autoComplete="new-password"
@@ -76,21 +67,30 @@ export default function AccountPanel({ me }) {
                                 value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} required />
                         </div>
                     </div>
-                    <p className="form-hint adm-hint-gap" id="pw-next-hint">At least {MIN_PW} characters.</p>
-                    {error && <div className="alert-banner danger adm-form-error" role="alert">{error}</div>}
-                    <div className="adm-form-actions">
+                    {error && <div className="alert-banner danger" role="alert">{error}</div>}
+                    <div className="adm-form-foot">
+                        <p className="form-hint" id="pw-next-hint">At least {MIN_PW} characters.</p>
                         <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
                             <KeyRound size={14} strokeWidth={1.75} /> {busy ? 'Saving…' : 'Change password'}
                         </button>
                     </div>
                 </form>
+            </div>
+        </section>
+    );
+}
 
-                <div className="adm-divider" />
-
-                <div className="adm-group-head">
-                    <h3 className="adm-group-title">Sessions</h3>
-                    <p className="adm-group-sub">Sign out here, or revoke every refresh token issued to your account.</p>
-                </div>
+/** Sign out here, or revoke every refresh token issued to the account. */
+export function SessionsPanel() {
+    const navigate = useNavigate();
+    const signOut = async (allSessions) => {
+        await logout({ allSessions });
+        navigate('/login');
+    };
+    return (
+        <section className="panel adm-module">
+            <div className="panel-body">
+                <ModuleHead icon={MonitorSmartphone} title="Sessions" sub="Sign out here, or revoke every refresh token issued to your account." />
                 <div className="adm-actions">
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => signOut(false)}>
                         <LogOut size={14} strokeWidth={1.75} /> Sign out
@@ -100,7 +100,17 @@ export default function AccountPanel({ me }) {
                     </button>
                 </div>
             </div>
-        </div>
+        </section>
+    );
+}
+
+/** Password and sessions together (kept for callers that want both). */
+export default function AccountPanel({ me }) {
+    return (
+        <>
+            <PasswordPanel me={me} />
+            <SessionsPanel />
+        </>
     );
 }
 
@@ -148,18 +158,14 @@ export function UserManagementPanel() {
     const locked = (u) => u.locked_until && new Date(u.locked_until) > new Date();
 
     return (
-        <div className="panel">
+        <section className="panel adm-module">
             <div className="panel-body">
-                <div className="panel-head">
-                    <div>
-                        <h3 className="panel-title">Users</h3>
-                        <p className="panel-sub">Every change here is written to the audit chain.</p>
-                    </div>
+                <ModuleHead icon={Users} title="Users and roles" sub="Viewers read dashboards. Operators run feeds and zones. Admins manage users and security. Every change is written to the audit chain.">
                     <span className="count-badge">{users.length} {users.length === 1 ? 'user' : 'users'}</span>
-                </div>
-                {error && <div className="alert-banner danger" role="alert">{error}</div>}
+                </ModuleHead>
+                {error && <div className="alert-banner danger adm-gap-b" role="alert">{error}</div>}
                 <div className="table-scroll">
-                    <table className="data-table adm-table adm-table--wide">
+                    <table className="data-table adm-table adm-table--wide adm-users">
                         <thead>
                             <tr>
                                 <th>User</th>
@@ -173,9 +179,13 @@ export function UserManagementPanel() {
                             {users.map((u) => (
                                 <tr key={u.id}>
                                     <td>
-                                        <span className="adm-strong">@{u.username}</span>
-                                        {u.id === myId && <span className="adm-inline-note"> (you)</span>}
-                                        <span className="adm-sub">{u.email}</span>
+                                        <div className="adm-user">
+                                            <span className="adm-avatar adm-avatar--sm" aria-hidden="true">{initials(u)}</span>
+                                            <span className="adm-user-copy">
+                                                <span className="adm-strong">@{u.username}{u.id === myId && <span className="adm-inline-note"> (you)</span>}</span>
+                                                <span className="adm-sub">{u.email}</span>
+                                            </span>
+                                        </div>
                                     </td>
                                     <td>
                                         <select className="form-select" value={u.role} aria-label={`Role for ${u.username}`}
@@ -185,14 +195,17 @@ export function UserManagementPanel() {
                                         </select>
                                     </td>
                                     <td>
-                                        <input type="checkbox" checked={u.is_active} aria-label={`${u.username} active`}
-                                            disabled={busyId === u.id || u.id === myId}
-                                            onChange={(e) => act(u.id, () => authAPI.updateUser(u.id, { is_active: e.target.checked }),
-                                                e.target.checked ? 'User activated' : 'User deactivated')} />
+                                        <label className="adm-switch">
+                                            <input type="checkbox" checked={u.is_active} aria-label={`${u.username} active`}
+                                                disabled={busyId === u.id || u.id === myId}
+                                                onChange={(e) => act(u.id, () => authAPI.updateUser(u.id, { is_active: e.target.checked }),
+                                                    e.target.checked ? 'User activated' : 'User deactivated')} />
+                                            <span className="adm-switch-track" aria-hidden="true" />
+                                        </label>
                                     </td>
                                     <td>
                                         <span className="adm-mono">{u.last_login_at ? new Date(u.last_login_at).toLocaleString() : 'Never'}</span>
-                                        {locked(u) && <span className="adm-sub">Locked after failed sign-ins</span>}
+                                        {locked(u) && <span className="adm-sub adm-sub--danger">Locked after failed sign-ins</span>}
                                         {u.failed_login_attempts > 0 && !locked(u) && (
                                             <span className="adm-sub">{u.failed_login_attempts} failed attempt{u.failed_login_attempts === 1 ? '' : 's'}</span>
                                         )}
@@ -224,10 +237,9 @@ export function UserManagementPanel() {
                     </table>
                 </div>
 
-                <div className="adm-divider" />
-
-                <form onSubmit={create}>
-                    <div className="adm-group-head">
+                <form onSubmit={create} className="adm-tray">
+                    <div className="adm-tray-head">
+                        <UserPlus size={15} strokeWidth={1.8} aria-hidden />
                         <h3 className="adm-group-title">Add a user</h3>
                     </div>
                     <div className="adm-addrow">
@@ -259,6 +271,6 @@ export function UserManagementPanel() {
                     </div>
                 </form>
             </div>
-        </div>
+        </section>
     );
 }

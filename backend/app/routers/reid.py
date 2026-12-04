@@ -352,6 +352,54 @@ async def get_expected_arrivals(
     return {"status": "ok" if rows else "no_data", "expected": rows}
 
 
+def summarize_flows(visits: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Camera-to-camera movements from per-camera visits that carry a global (Re-ID) identity.
+
+    ``visits`` rows: ``{global_id, camera_id, first_seen}``. For each identity, visits are ordered by
+    ``first_seen`` and every change of camera between consecutive visits counts once for that pair.
+    Pure function: no thresholds, no smoothing, nothing estimated.
+    """
+    by_gid: Dict[str, List[Dict[str, Any]]] = {}
+    for v in visits:
+        if v.get("global_id") and v.get("camera_id") is not None:
+            by_gid.setdefault(str(v["global_id"]), []).append(v)
+    pairs: Dict[tuple, int] = {}
+    movers = 0
+    for rows in by_gid.values():
+        rows.sort(key=lambda r: r["first_seen"])
+        moved = False
+        for a, b in zip(rows, rows[1:]):
+            if a["camera_id"] != b["camera_id"]:
+                key = (int(a["camera_id"]), int(b["camera_id"]))
+                pairs[key] = pairs.get(key, 0) + 1
+                moved = True
+        movers += moved
+    flows = [{"from": a, "to": b, "count": n} for (a, b), n in sorted(pairs.items(), key=lambda kv: -kv[1])]
+    return {"flows": flows, "identities": len(by_gid), "moved": movers}
+
+
+@router.get("/flows")
+async def get_flows(
+    hours: int = Query(24, ge=1, le=24 * 30),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Shopper flow: how many identities moved from one camera to another in the last ``hours``."""
+    rows = (await db.execute(text(
+        "SELECT global_id, camera_id, first_seen FROM track_visits "
+        "WHERE global_id IS NOT NULL AND first_seen >= now() - make_interval(hours => :h) "
+        "ORDER BY global_id, first_seen"
+    ), {"h": hours})).mappings().all()
+    out = summarize_flows([dict(r) for r in rows])
+    cams = (await db.execute(text("SELECT id, name FROM cameras ORDER BY id"))).mappings().all()
+    return {
+        "status": "ok" if out["flows"] else "no_data",
+        "window_hours": hours,
+        "cameras": [{"id": c["id"], "name": c["name"]} for c in cams],
+        **out,
+    }
+
+
 # ── topology ────────────────────────────────────────────────────────
 
 @router.get("/topology")

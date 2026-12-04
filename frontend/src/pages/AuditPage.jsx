@@ -9,11 +9,14 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ShieldCheck, RefreshCw } from 'lucide-react';
+import {
+    Anchor, CalendarClock, Clock, Hash, RefreshCw, ScrollText, ShieldCheck,
+} from 'lucide-react';
 import { apiErrorMessage, auditAPI } from '../services/api';
 import useLivePoll from '../hooks/useLivePoll';
 import useUserRole from '../hooks/useUserRole';
 import PageHeader from '../components/PageHeader';
+import { ModuleHead, ReadoutCell } from '../components/ui';
 
 const EVENT_FILTERS = ['', 'LOGIN', 'LOGIN_FAILED', 'LOGIN_BLOCKED', 'ACCOUNT_LOCKED', 'REFRESH_REUSE', 'LOGOUT',
     'USER_CREATE', 'USER_UPDATE', 'USER_DELETE', 'PASSWORD_CHANGE', 'CAMERA_CREATE', 'CAMERA_UPDATE',
@@ -27,7 +30,8 @@ const eventLabel = (t) => {
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : '—';
 };
 
-const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString() : '—');
+const fmtClock = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour12: false }) : '—');
+const fmtDay = (iso) => (iso ? new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
 export default function AuditPage({ embedded = false }) {
     const { isAdmin } = useUserRole();
@@ -66,10 +70,14 @@ export default function AuditPage({ embedded = false }) {
         return (
             <div className={embedded ? 'adm-embedded' : 'adm-page'}>
                 {!embedded && <PageHeader title="Activity log" subtitle="The tamper-evident record of sign-ins and admin changes." />}
-                <div className="empty-state">
-                    <span className="empty-state-title">Administrators only</span>
-                    The audit trail is visible to administrators. Ask one to review it or to change your role.
-                </div>
+                <section className="panel adm-module">
+                    <div className="panel-body">
+                        <div className="empty-state">
+                            <span className="empty-state-title">Administrators only</span>
+                            The audit trail is visible to administrators. Ask one to review it or to change your role.
+                        </div>
+                    </div>
+                </section>
             </div>
         );
     }
@@ -83,31 +91,29 @@ export default function AuditPage({ embedded = false }) {
             ? <span className="pill pill-success">Chain intact</span>
             : <span className="pill pill-danger">Chain broken</span>;
     const headline = valid == null
-        ? (verifying ? 'Verifying the chain' : 'No verification yet')
+        ? (verifying ? 'Verifying the chain…' : 'No verification yet. Run a check to verify the chain.')
         : valid
-            ? `${result.total ?? 0} entries verified`
+            ? (result?.message || 'Every entry verified, oldest to newest.')
             : `Broken at entry #${result.broken_at ?? '?'}`;
 
     const actions = (
         <>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => refreshLogs()}>
-                <RefreshCw size={16} strokeWidth={1.75} /> Refresh
+                <RefreshCw size={15} strokeWidth={1.75} /> Refresh
             </button>
             <button type="button" className="btn btn-primary btn-sm" onClick={verify} disabled={verifying}>
-                <ShieldCheck size={16} strokeWidth={1.75} /> {verifying ? 'Verifying…' : 'Verify chain'}
+                <ShieldCheck size={15} strokeWidth={1.75} /> {verifying ? 'Verifying…' : 'Verify chain'}
             </button>
         </>
     );
 
     return (
         <div className={embedded ? 'adm-embedded' : 'adm-page'}>
-            {embedded ? <div className="adm-embed-bar">{actions}</div> : (
+            {!embedded && (
                 <PageHeader
                     title="Activity log"
                     subtitle="Every sign-in and admin change, chained with HMAC-SHA256 so edits and deletions show up."
-                >
-                    {actions}
-                </PageHeader>
+                />
             )}
 
             {(error || logsError) && (
@@ -116,10 +122,12 @@ export default function AuditPage({ embedded = false }) {
 
             {valid === false && (
                 <div className="alert-banner danger" role="alert">
-                    <strong>Audit chain broken</strong> at entry #{result.broken_at ?? '?'}: {result.reason || result.message}.
-                    {' '}Rows from that point on cannot be trusted. If the break is in unkeyed rows written before
-                    the HMAC chain existed, an operator can exclude that legacy prefix with
-                    {' '}<code className="adm-code">python -m app.security.audit_rebase --apply</code> (keyed rows can never be excluded).
+                    <span>
+                        <strong>Audit chain broken</strong> at entry #{result.broken_at ?? '?'}: {result.reason || result.message}.
+                        {' '}Rows from that point on cannot be trusted. If the break is in unkeyed rows written before
+                        the HMAC chain existed, an operator can exclude that legacy prefix with
+                        {' '}<code className="adm-code">python -m app.security.audit_rebase --apply</code> (keyed rows can never be excluded).
+                    </span>
                 </div>
             )}
 
@@ -130,79 +138,64 @@ export default function AuditPage({ embedded = false }) {
                 </div>
             )}
 
-            <div className="adm-overview">
-                <section className="panel panel--feature adm-feature" aria-label="Verified entries">
-                    <div className="panel-body">
-                        <div className="adm-feature-head">
-                            <span className="metric-label">Entries verified</span>
-                            {statusPill}
-                        </div>
-                        <div className="metric metric--hero">
-                            <span className="metric-value tabular">{valid ? (result.total ?? 0) : valid === false ? `#${result.broken_at ?? '?'}` : '…'}</span>
-                            <span className="metric-sub">
-                                {valid ? 'HMAC-SHA256 chain, oldest to newest'
-                                    : valid === false ? 'First entry that failed verification' : 'Run a check to verify the chain'}
-                            </span>
-                        </div>
-                    </div>
-                </section>
-                <section className="panel panel--flush adm-flush" aria-label="Chain integrity">
-                    <div className="panel-body">
-                        <div>
-                            <h2 className="adm-status-title">{headline}</h2>
-                            {result?.message && <p className="adm-status-msg">{result.message}</p>}
-                        </div>
-                        <div className="kpi-strip">
-                            <div className="metric">
-                                <span className="metric-label">Tail anchor</span>
-                                <span className="adm-text-value is-mono">{chain?.anchor ?? '—'}</span>
-                            </div>
-                            <div className="metric">
-                                <span className="metric-label">Last check</span>
-                                <span className="adm-text-value is-mono">
-                                    {result?.checked_at ? new Date(result.checked_at).toLocaleTimeString([], { hour12: false }) : '—'}
-                                </span>
-                                {result?.trigger && <span className="metric-sub">{eventLabel(result.trigger)} check</span>}
-                            </div>
-                            <div className="metric">
-                                <span className="metric-label">Scheduled check</span>
-                                <span className="adm-text-value is-mono">
-                                    {lastCheck?.next_check_hours != null ? `Every ${lastCheck.next_check_hours} h` : '—'}
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-            </div>
-
-            <section className="panel">
+            <section className="panel adm-module" aria-label="Chain integrity">
                 <div className="panel-body">
-                    <div className="panel-head">
-                        <div>
-                            <h2 className="panel-title">Events</h2>
-                            <p className="panel-sub">Newest first. Refreshes every 8 seconds.</p>
-                        </div>
-                        <div className="adm-filters">
-                            <select
-                                className="form-select"
-                                value={eventType}
-                                onChange={(e) => setEventType(e.target.value)}
-                                aria-label="Filter by event type"
-                            >
-                                {EVENT_FILTERS.map((t) => <option key={t} value={t}>{t ? eventLabel(t) : 'All events'}</option>)}
-                            </select>
-                            <select
-                                className="form-select"
-                                value={limit}
-                                onChange={(e) => setLimit(Number(e.target.value))}
-                                aria-label="Rows to show"
-                            >
-                                {LIMITS.map((n) => <option key={n} value={n}>{n} rows</option>)}
-                            </select>
-                        </div>
+                    <ModuleHead icon={ShieldCheck} title="Audit chain" sub={headline}>
+                        {statusPill}
+                        <span className="adm-head-sep" aria-hidden="true" />
+                        {actions}
+                    </ModuleHead>
+                    <div className="ui-cells" style={{ '--cells': 4 }}>
+                        <ReadoutCell
+                            icon={Hash}
+                            label={valid === false ? 'First failing entry' : 'Entries verified'}
+                            value={valid ? (result.total ?? 0).toLocaleString() : valid === false ? `#${result.broken_at ?? '?'}` : null}
+                            sub="HMAC-SHA256, oldest to newest"
+                            tone={valid === false ? 'danger' : valid ? 'ok' : undefined}
+                        />
+                        <ReadoutCell icon={Anchor} label="Tail anchor" value={chain?.anchor ?? null} mono sub="Signed; detects truncation" />
+                        <ReadoutCell
+                            icon={Clock}
+                            label="Last check"
+                            value={result?.checked_at ? new Date(result.checked_at).toLocaleTimeString([], { hour12: false }) : null}
+                            mono
+                            sub={result?.trigger ? `${eventLabel(result.trigger)} check` : result?.checked_at ? 'Chain verified' : 'Not run yet'}
+                        />
+                        <ReadoutCell
+                            icon={CalendarClock}
+                            label="Scheduled check"
+                            value={lastCheck?.next_check_hours != null ? `Every ${lastCheck.next_check_hours} h` : null}
+                            mono
+                            sub="Also verified at startup"
+                        />
                     </div>
+                </div>
+            </section>
 
-                    {list.length === 0 ? (
+            <section className="panel adm-module">
+                <div className="panel-body">
+                    <ModuleHead icon={ScrollText} title="Events" sub="Newest first. Refreshes every 8 seconds.">
+                        <select
+                            className="form-select adm-filter-select"
+                            value={eventType}
+                            onChange={(e) => setEventType(e.target.value)}
+                            aria-label="Filter by event type"
+                        >
+                            {EVENT_FILTERS.map((t) => <option key={t} value={t}>{t ? eventLabel(t) : 'All events'}</option>)}
+                        </select>
+                        <div className="seg adm-seg" role="group" aria-label="Rows to show">
+                            {LIMITS.map((n) => (
+                                <button key={n} type="button" aria-pressed={limit === n} onClick={() => setLimit(n)}>{n}</button>
+                            ))}
+                        </div>
+                    </ModuleHead>
+
+                    {logs == null && !logsError ? (
+                        <div className="empty-state">
+                            <span className="empty-state-title">Loading the audit trail…</span>
+                            Reading the newest entries.
+                        </div>
+                    ) : list.length === 0 ? (
                         <div className="empty-state">
                             <span className="empty-state-title">
                                 {eventType ? `No ${eventLabel(eventType).toLowerCase()} events` : 'No audit entries yet'}
@@ -213,7 +206,7 @@ export default function AuditPage({ embedded = false }) {
                         </div>
                     ) : (
                         <div className="table-scroll">
-                            <table className="data-table adm-table adm-table--wide">
+                            <table className="data-table adm-table adm-table--wide adm-log">
                                 <thead>
                                     <tr>
                                         <th>Time</th>
@@ -221,28 +214,33 @@ export default function AuditPage({ embedded = false }) {
                                         <th>Description</th>
                                         <th>IP address</th>
                                         <th className="num">Entry</th>
-                                        <th>Hash</th>
+                                        <th title="HMAC-SHA256 unless marked">Hash</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {list.map((e) => {
+                                    {list.map((e, i) => {
+                                        const day = fmtDay(e.timestamp);
+                                        const newDay = i === 0 || fmtDay(list[i - 1].timestamp) !== day;
                                         const broken = valid === false && result?.broken_at != null && e.id >= result.broken_at;
                                         return (
                                             <tr key={e.id} className={broken ? 'adm-row-broken' : undefined}>
-                                                <td className="mono">{fmtTime(e.timestamp)}</td>
+                                                <td className="adm-log-time">
+                                                    <span className="mono">{fmtClock(e.timestamp)}</span>
+                                                    {newDay ? <span className="adm-sub">{day}</span> : null}
+                                                </td>
                                                 <td><span className={`pill ${pillForEventType(e.event_type)}`}>{eventLabel(e.event_type)}</span></td>
-                                                <td>
+                                                <td className="adm-log-desc">
                                                     {e.description || '—'}
                                                     {e.metadata_encrypted && e.metadata == null && (
                                                         <span className="adm-sub" title="Encrypted with a different AES key">Metadata unreadable with the current key</span>
                                                     )}
-                                                    {broken && <span className="adm-sub">After the break: not trusted</span>}
+                                                    {broken && <span className="adm-sub adm-sub--danger">After the break: not trusted</span>}
                                                 </td>
-                                                <td className="mono">{e.ip_address || '—'}</td>
-                                                <td className="mono num">#{e.id}</td>
-                                                <td className="mono" title={e.current_hash}>
-                                                    {e.current_hash ? `${e.current_hash.slice(0, 12)}…` : '—'}
-                                                    <span className="adm-sub">{e.hash_alg || 'legacy'}</span>
+                                                <td className="mono adm-quiet">{e.ip_address || '—'}</td>
+                                                <td className="mono num adm-quiet">#{e.id}</td>
+                                                <td className="mono adm-quiet" title={`${e.current_hash || ''} (${e.hash_alg || 'legacy'})`}>
+                                                    {e.current_hash ? `${e.current_hash.slice(0, 10)}…` : '—'}
+                                                    {e.hash_alg !== 'hmac-sha256' ? <span className="adm-tag">{e.hash_alg || 'legacy'}</span> : null}
                                                 </td>
                                             </tr>
                                         );

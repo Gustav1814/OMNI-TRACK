@@ -32,7 +32,7 @@ Windows PC described below.
   - `app/analytics/`: the zone engine.
   - `app/routers/`: the API.
   - `app/security/`: JWT, AES-GCM and the HMAC audit chain.
-- `frontend/`: React with Vite and the "Pearl" theme (light and dark).
+- `frontend/`: React with Vite; "Console" design system, direction A "tactile control room" (AMOLED dark + light, orange accent, LED status). Tokens in `src/styles/tokens.css`, shared layer at the end of `base.css`; concepts in `docs/design/concepts/`.
 - Alembic chain: `001 → 002 → 003 → 004_security → 004_zones → 004_reid → 005_alerts_evidence → 006_calibration_points`.
 - The small weights (`yolov8n`, `yolo11n`, `yolo26n`, `general_pe_n_11_pt`, `face11n`, `fire-smoke`, `general_product_detection`) are in git.
   The rest (`yolo11s`, `yolo11m`, OSNet, emotion, FairFace) are not. `backend/scripts/download_default_weights.py` fetches them and checks every sha256.

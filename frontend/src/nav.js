@@ -43,7 +43,6 @@ export const NAV = [
         sections: [
             { id: 'security', label: 'Security' },
             { id: 'activity', label: 'Activity log', roles: ['admin'] },
-            { id: 'evaluation', label: 'Evaluation' },
             { id: 'account', label: 'Account' },
         ] },
 ];
@@ -62,7 +61,7 @@ export const LEGACY_REDIRECTS = {
     '/demographics': '/shoppers/audience',
     '/security': '/system/security',
     '/audit': '/system/activity',
-    '/evaluation': '/system/evaluation',
+    '/evaluation': '/system/security',
     '/settings': '/system/account',
     '/humanless': '/',
     '/trim': '/synopsis',

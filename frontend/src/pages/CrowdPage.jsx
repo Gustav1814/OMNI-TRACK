@@ -6,16 +6,23 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import {
+    Activity, AlertTriangle, DoorOpen, LayoutGrid, Radio, TrendingUp,
+} from 'lucide-react';
+import {
+    Area, CartesianGrid, ComposedChart, Line, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from 'recharts';
 import { camerasAPI, crowdAPI, peakHoursAPI } from '../services/api';
 import useLivePoll from '../hooks/useLivePoll';
-import Metric from '../components/ui/Metric';
-import Tape from '../components/ui/Tape';
+import { Gauge } from '../components/ui';
+import { useTokens, withAlpha } from '../lib/tokens';
+import { rechartsTheme } from '../lib/chartTheme';
 import {
-    AnalyticsPage, CameraFrame, DASH, Definitions, FeatureCard, HeroRow, NoData, Panel, Seg, fmtNum, fmtPct, fmtTime, pctMetric,
+    AnalyticsPage, CameraModule, DASH, Deck, Definitions, GaugeRow, Led, NoData, Panel, Readout, Seg,
+    fmtNum, fmtPct, fmtTime, useChartInk, useGlowId, GlowDefs,
 } from '../components/zones/analyticsUi';
 
-const LEVEL_PILL = { empty: 'neutral', low: 'success', moderate: 'success', high: 'warn', critical: 'danger' };
+const LEVEL_TONE = { empty: 'idle', low: 'ok', moderate: 'ok', high: 'warn', critical: 'bad' };
 const LEVEL_METER = { high: 'meter--warn', critical: 'meter--danger' };
 const HOURS = [
     { value: 2, label: '2 h' },
@@ -24,6 +31,7 @@ const HOURS = [
     { value: 168, label: '7 days' },
 ];
 const CRITICAL_AT = 90; // % of capacity, from the API's level definitions
+const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
 export default function CrowdPage({ embedded = false }) {
     const { data, error } = useLivePoll(() => crowdAPI.status(), { intervalMs: 3000 });
@@ -36,18 +44,20 @@ export default function CrowdPage({ embedded = false }) {
         { intervalMs: 30000 },
     );
     useEffect(() => { refreshHistory(); }, [zoneId, hours, refreshHistory]);
+    const t = useTokens();
+    const th = rechartsTheme(t);
+    const ink = useChartInk(t);
+    const glowId = useGlowId();
+    const fadeId = `${glowId}-fade`;
 
     const zones = data?.zones || [];
     const live = zones.filter((z) => z.live);
     const alerts = live.filter((z) => z.alert_open);
     const series = (history?.series || []).map((p) => ({ ...p, label: fmtTime(p.ts, hours > 24) }));
     const fullest = live.filter((z) => z.occupancy_pct != null).sort((a, b) => b.occupancy_pct - a.occupancy_pct)[0];
-    const fullestPct = pctMetric(fullest?.occupancy_pct);
-    const tape = series.map((p, i) => ({ t: i, label: `${p.label} · avg ${fmtNum(p.avg, 1)}, peak ${fmtNum(p.max)}`, value: p.avg ?? 0 }));
     const peakPoint = series.reduce((best, p) => (p.max != null && (!best || p.max > best.max) ? p : best), null);
-    const axis = series.length > 2
-        ? [series[0].label, series[Math.floor(series.length / 2)].label, series[series.length - 1].label]
-        : series.map((p) => p.label);
+    const sparse = series.filter((p) => p.avg != null).length <= 12;
+    const windowLabel = HOURS.find((h) => h.value === hours)?.label || `${hours} h`;
 
     const cameras = useMemo(() => {
         const m = {};
@@ -59,16 +69,15 @@ export default function CrowdPage({ embedded = false }) {
     const frameZone = selectedZone || live[0] || zones[0];
     const frameCamera = frameZone ? (cameras[frameZone.camera_id] || { id: frameZone.camera_id }) : null;
 
-    // Hero: live occupancy; when nothing is live, the last stored reading, labelled as such.
+    // Occupancy dial: people in crowd zones against the capacity configured on the live zones.
     const occupancyLive = data?.store_occupancy != null;
+    const liveCapacity = live.reduce((s, z) => s + (Number(z.capacity) || 0), 0);
     const lastPoint = [...series].reverse().find((p) => p.avg != null);
-    const heroValue = occupancyLive ? data.store_occupancy : lastPoint?.avg ?? null;
-    const heroLabel = occupancyLive || !lastPoint ? 'People in store now' : `People in ${history?.zone_name ? history.zone_name.toLowerCase() : 'store'}, last recorded`;
-    const heroFoot = occupancyLive
-        ? `${data.cameras_live} camera(s) analysed live`
+    const occupancySub = occupancyLive
+        ? `${data.cameras_live} camera${data.cameras_live === 1 ? '' : 's'} live${liveCapacity ? ' · zone capacity' : ''}`
         : lastPoint
-            ? `Average at ${lastPoint.label}. No camera is being analysed right now.`
-            : 'No camera is being analysed right now';
+            ? `Not live · last ${fmtNum(lastPoint.avg, 1)} at ${lastPoint.label}`
+            : 'No camera analysed live';
 
     const footfallIsEntries = footfall?.metric === 'entries';
     const footfallTotal = footfall?.status === 'ok' ? (footfallIsEntries ? footfall.total_entries : footfall.total_visitors) ?? null : null;
@@ -97,55 +106,106 @@ export default function CrowdPage({ embedded = false }) {
                 </div>
             ))}
 
-            <HeroRow
-                hero={{ label: heroLabel, value: heroValue, decimals: occupancyLive ? 0 : 1, foot: heroFoot }}
-                aside={frameCamera ? <CameraFrame camera={frameCamera} live={!!frameZone?.live} /> : null}
+            <Deck
+                label="Live crowd"
+                main={frameCamera ? (
+                    <CameraModule
+                        camera={frameCamera}
+                        live={!!frameZone?.live}
+                        sub={frameZone ? `Crowd zone: ${frameZone.zone_name}` : undefined}
+                    />
+                ) : (
+                    <Panel icon={LayoutGrid} title="Crowd camera" fill>
+                        <div className="an-grow">
+                            <NoData title="No crowd zone yet" setupLink>
+                                Draw a crowd zone on a camera and give it a capacity. Occupancy is only measured inside zones.
+                            </NoData>
+                        </div>
+                    </Panel>
+                )}
             >
-                <Metric label="Zones live" value={data ? live.length : null} unit={data ? `of ${data.configured_zones ?? 0}` : undefined} />
-                <Metric label="Fullest zone" value={fullestPct.value} unit={fullestPct.unit} sub={fullest ? `${fullest.zone_name} · ${camName(fullest.camera_id)}` : 'No zone live'} />
-                <Metric
-                    label={`Peak, last ${HOURS.find((h) => h.value === hours)?.label || `${hours} h`}`}
-                    value={peakPoint ? peakPoint.max : null}
-                    unit={peakPoint ? 'people' : undefined}
-                    sub={peakPoint ? `at ${peakPoint.label}` : undefined}
-                />
-                <Metric label="Overcrowding alerts" value={data ? alerts.length : null} />
-            </HeroRow>
-
-            <div className="an-grid an-grid--feature">
-                <FeatureCard
+                <GaugeRow>
+                    <Gauge
+                        label="Occupancy"
+                        value={occupancyLive ? data.store_occupancy : null}
+                        max={occupancyLive && liveCapacity > 0 ? liveCapacity : undefined}
+                        sub={occupancySub}
+                    />
+                    <Gauge
+                        label="Fullest zone"
+                        value={fullest ? fullest.count : null}
+                        max={fullest?.capacity || undefined}
+                        sub={fullest ? fullest.zone_name : 'No zone live'}
+                        tone={fullest?.level === 'critical' ? 'danger' : 'accent'}
+                    />
+                </GaugeRow>
+                <Readout
+                    icon={DoorOpen}
                     label={`${footfallIsEntries ? 'Entries' : 'Visitors'} today`}
                     value={footfallTotal}
                     sub={footfallTotal != null
-                        ? (footfallIsEntries ? 'Inward crossings of the entry line' : 'Distinct people seen across cameras')
-                        : 'No footfall measured today yet'}
+                        ? (footfallIsEntries ? 'Inward crossings of the entry line' : 'Distinct people across cameras')
+                        : 'Nothing measured today yet'}
                 />
-                <Panel title="Crowd zones" sub={zones.length ? `Marker at ${CRITICAL_AT} % = critical` : undefined}>
+                <Readout
+                    icon={TrendingUp}
+                    label={`Peak, last ${windowLabel}`}
+                    value={peakPoint ? peakPoint.max : null}
+                    unit={peakPoint ? 'people' : undefined}
+                    sub={peakPoint ? `at ${peakPoint.label}${history?.zone_name ? ` · ${history.zone_name}` : ''}` : 'No samples in this window'}
+                />
+                <Readout
+                    icon={Radio}
+                    label="Zones live"
+                    value={data ? live.length : null}
+                    unit={data ? `of ${data.configured_zones ?? 0}` : undefined}
+                    sub="Crowd zones on analysed cameras"
+                />
+                <Readout
+                    icon={AlertTriangle}
+                    label="Overcrowding alerts"
+                    value={data ? alerts.length : null}
+                    tone={alerts.length ? 'danger' : 'muted'}
+                    sub={alerts.length ? 'Open now' : `Critical at ${CRITICAL_AT} % of capacity`}
+                />
+            </Deck>
+
+            <section className="an-split" aria-label="Zones and history">
+                <Panel
+                    icon={LayoutGrid}
+                    title="Crowd zones"
+                    sub={zones.length ? `Count against capacity · marker at ${CRITICAL_AT} % = critical` : 'Occupancy per zone'}
+                    fill
+                >
                     {zones.length === 0 ? (
-                        <NoData title="No crowd zones configured" setupLink>
-                            Draw a crowd zone on a camera and give it a capacity. Occupancy is only measured inside zones.
-                        </NoData>
+                        <div className="an-grow">
+                            <NoData title="No crowd zones configured" setupLink>
+                                Draw a crowd zone on a camera and give it a capacity. Occupancy is only measured inside zones.
+                            </NoData>
+                        </div>
                     ) : (
-                        <div className="an-rows">
+                        <div className="an-zrows">
                             {zones.map((z) => {
                                 const pct = z.live && z.occupancy_pct != null ? Math.min(100, z.occupancy_pct * 100) : null;
                                 return (
-                                    <div key={z.zone_id} className="an-row">
-                                        <div>
-                                            <div className="an-row-name">{z.zone_name}</div>
-                                            <div className="an-row-sub">{camName(z.camera_id)} · cap {z.capacity}</div>
+                                    <div key={z.zone_id} className="an-zrow">
+                                        <div className="an-zrow-top">
+                                            <div className="an-zrow-name">
+                                                <div className="an-row-name">{z.zone_name}</div>
+                                                <div className="an-row-sub">{camName(z.camera_id)} · capacity {z.capacity ?? DASH}</div>
+                                            </div>
+                                            <span className={`an-zrow-count${z.live ? '' : ' is-empty'}`}>
+                                                {z.live ? fmtNum(z.count) : DASH}{z.live && z.capacity ? <small> / {z.capacity}</small> : null}
+                                            </span>
+                                            <Led tone={z.live ? (LEVEL_TONE[z.level] || 'idle') : 'idle'}>
+                                                {z.live ? `${cap(z.level) || DASH} · ${fmtPct(z.occupancy_pct)}` : 'Offline'}
+                                            </Led>
                                         </div>
                                         <div className={`meter ${LEVEL_METER[z.level] || ''}`.trim()}>
                                             <div className="meter-track" role="img" aria-label={pct != null ? `${z.zone_name}: ${fmtPct(z.occupancy_pct)} of capacity` : `${z.zone_name}: not live`}>
                                                 {pct != null ? <div className="meter-fill" style={{ '--value': `${pct}%` }} /> : null}
                                                 <span className="meter-marker" style={{ '--marker': `${CRITICAL_AT}%` }} />
                                             </div>
-                                        </div>
-                                        <div className="an-actions">
-                                            <span className={`an-row-val${z.live ? '' : ' an-row-val--muted'}`}>{z.live ? fmtNum(z.count) : DASH}</span>
-                                            <span className={`pill pill-${z.live ? (LEVEL_PILL[z.level] || 'neutral') : 'neutral'}`}>
-                                                {z.live ? `${z.level || DASH} · ${fmtPct(z.occupancy_pct)}` : 'offline'}
-                                            </span>
                                         </div>
                                     </div>
                                 );
@@ -154,34 +214,89 @@ export default function CrowdPage({ embedded = false }) {
                     )}
                     <Definitions items={data?.definitions} />
                 </Panel>
-            </div>
 
-            <Panel
-                title="Occupancy history"
-                sub={history?.zone_name ? `${history.zone_name} · average per ${Math.round((history.bucket_s || 60) / 60)} min` : undefined}
-                actions={historyControls}
-            >
-                {series.length === 0 ? (
-                    <NoData title="No occupancy recorded in this window">
-                        Samples are stored every few seconds while a camera is analysed. Start a session on a feed with a crowd zone.
-                    </NoData>
-                ) : (
-                    <>
-                        <Tape
-                            data={tape}
-                            height={160}
-                            playhead={tape.length - 1}
-                            axisLabels={axis}
-                            ariaLabel={`Average people per bucket, ${history?.zone_name || 'whole store'}`}
-                        />
-                        <div className="legend an-legend an-tape-legend">
-                            <span className="legend-item"><span className="swatch swatch-neutral" />Below median</span>
-                            <span className="legend-item"><span className="swatch swatch-mid" />Above median</span>
-                            <span className="legend-item"><span className="swatch swatch-highlight" />Busiest 10 %</span>
+                <Panel
+                    icon={Activity}
+                    title="Occupancy history"
+                    sub={history?.zone_name
+                        ? `${history.zone_name} · average per ${Math.round((history.bucket_s || 60) / 60)} min, peak marked`
+                        : 'Average people per bucket'}
+                    actions={historyControls}
+                    fill
+                >
+                    {series.length === 0 ? (
+                        <div className="an-grow">
+                            <NoData title="No occupancy recorded in this window">
+                                Samples are stored every few seconds while a camera is analysed. Start a session on a feed with a crowd zone.
+                            </NoData>
                         </div>
-                    </>
-                )}
-            </Panel>
+                    ) : (
+                        <div className="an-grow">
+                            <div className="an-chart-cap">
+                                <div className="legend">
+                                    <span className="legend-item"><span className="an-legend-line an-legend-line--soft" />Average</span>
+                                    <span className="legend-item"><span className="an-legend-line an-legend-line--dash" />Peak in bucket</span>
+                                    <span className="legend-item"><span className="swatch swatch-highlight" />Highest peak</span>
+                                </div>
+                            </div>
+                            <div className="an-chart">
+                                <ResponsiveContainer>
+                                    <ComposedChart data={series} margin={{ top: 18, right: 12, left: -8, bottom: 0 }}>
+                                        <GlowDefs id={glowId} color={ink.highlight} glow={ink.glow} />
+                                        <defs>
+                                            <linearGradient id={fadeId} x1="0" y1="0" x2="0" y2="1">
+                                                <stop offset="0%" stopColor={t.text2} stopOpacity={0.26} />
+                                                <stop offset="100%" stopColor={t.text2} stopOpacity={0} />
+                                            </linearGradient>
+                                        </defs>
+                                        <CartesianGrid {...th.grid} />
+                                        <XAxis dataKey="label" {...th.xAxis} minTickGap={40} />
+                                        <YAxis {...th.yAxis} allowDecimals={false} />
+                                        <Tooltip
+                                            {...th.tooltip}
+                                            formatter={(v, name) => [fmtNum(v, 1), name]}
+                                        />
+                                        <Line
+                                            type="monotone"
+                                            dataKey="max"
+                                            name="Peak"
+                                            stroke={withAlpha(t.text3, 0.7)}
+                                            strokeWidth={1.25}
+                                            strokeDasharray="3 4"
+                                            dot={false}
+                                            activeDot={false}
+                                            isAnimationActive={false}
+                                        />
+                                        <Area
+                                            type="monotone"
+                                            dataKey="avg"
+                                            name="Average"
+                                            stroke={t.text2}
+                                            strokeWidth={2}
+                                            fill={`url(#${fadeId})`}
+                                            dot={sparse ? { r: 3, fill: t.text2, strokeWidth: 0 } : false}
+                                            activeDot={{ r: 4, stroke: t.surface, strokeWidth: 2, fill: t.text }}
+                                            connectNulls={false}
+                                        />
+                                        {peakPoint ? (
+                                            <ReferenceDot
+                                                x={peakPoint.label}
+                                                y={peakPoint.max}
+                                                r={5}
+                                                fill={ink.highlight}
+                                                stroke={t.surface}
+                                                strokeWidth={2}
+                                                filter={`url(#${glowId})`}
+                                                label={{ value: fmtNum(peakPoint.max), position: series.indexOf(peakPoint) < 2 ? 'right' : series.indexOf(peakPoint) > series.length - 3 ? 'left' : 'top', offset: 9, fill: t.text, fontSize: 12, fontWeight: 600, fontFamily: th.xAxis.tick.fontFamily }}
+                                            />
+                                        ) : null}
+                                    </ComposedChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </div>
+                    )}
+                </Panel>
+            </section>
         </AnalyticsPage>
     );
 }

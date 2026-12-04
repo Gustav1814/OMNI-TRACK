@@ -10,7 +10,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { apiErrorMessage, authAPI, tokenStore } from '../services/api';
-import { AuthBrand } from './LoginPage';
+import { Lock, Mail, User, UserRound } from 'lucide-react';
+import { AuthBrand, AuthField } from './LoginPage';
+import BrandMark from '../components/BrandMark';
 
 export default function RegisterPage({ onRegister }) {
     const [username, setUsername] = useState('');
@@ -81,23 +83,27 @@ export default function RegisterPage({ onRegister }) {
             <AuthBrand />
             <main className="auth-main">
                 <div className="auth-card">
-                    <h1 className="auth-title">
-                        {boot?.needs_bootstrap ? 'Create the first admin' : 'Create account'}
-                    </h1>
-                    <p className="auth-sub">
-                        {!boot && 'Checking registration status…'}
-                        {boot?.needs_bootstrap && 'No accounts exist yet — this account becomes the administrator.'}
-                        {boot && !boot.needs_bootstrap && boot.public_registration && 'New accounts start with read-only (viewer) access.'}
-                        {boot && !open && !boot.unreachable && 'Self-registration is disabled. Ask an administrator to create your account.'}
-                        {boot?.unreachable && 'Cannot reach the server.'}
-                    </p>
+                    <div className="auth-card-head">
+                        <BrandMark className="auth-card-mark" />
+                        <div>
+                            <h1 className="auth-title">
+                                {boot?.needs_bootstrap ? 'Create the first admin' : 'Create account'}
+                            </h1>
+                            <p className="auth-sub">
+                                {!boot && 'Checking registration status…'}
+                                {boot?.needs_bootstrap && 'No accounts exist yet — this account becomes the administrator.'}
+                                {boot && !boot.needs_bootstrap && boot.public_registration && 'New accounts start with read-only (viewer) access.'}
+                                {boot && !open && !boot.unreachable && 'Self-registration is disabled. Ask an administrator to create your account.'}
+                                {boot?.unreachable && 'Cannot reach the server.'}
+                            </p>
+                        </div>
+                    </div>
 
                     {error && <div className="alert-banner danger" role="alert">{error}</div>}
 
                     <form className="auth-form" onSubmit={handleSubmit}>
                         <div className="form-row">
-                            <div className="form-group">
-                                <label className="form-label" htmlFor="reg-username">Username</label>
+                            <AuthField id="reg-username" label="Username" icon={User}>
                                 <input
                                     id="reg-username"
                                     className="form-input"
@@ -110,9 +116,8 @@ export default function RegisterPage({ onRegister }) {
                                     disabled={!open}
                                     required
                                 />
-                            </div>
-                            <div className="form-group">
-                                <label className="form-label" htmlFor="reg-name">Full name <span className="form-hint">optional</span></label>
+                            </AuthField>
+                            <AuthField id="reg-name" label={<>Full name <span className="form-hint">optional</span></>} icon={UserRound}>
                                 <input
                                     id="reg-name"
                                     className="form-input"
@@ -122,10 +127,9 @@ export default function RegisterPage({ onRegister }) {
                                     onChange={(e) => setFullName(e.target.value)}
                                     disabled={!open}
                                 />
-                            </div>
+                            </AuthField>
                         </div>
-                        <div className="form-group">
-                            <label className="form-label" htmlFor="reg-email">Email</label>
+                        <AuthField id="reg-email" label="Email" icon={Mail}>
                             <input
                                 id="reg-email"
                                 className="form-input"
@@ -136,9 +140,8 @@ export default function RegisterPage({ onRegister }) {
                                 disabled={!open}
                                 required
                             />
-                        </div>
-                        <div className="form-group">
-                            <label className="form-label" htmlFor="reg-password">Password</label>
+                        </AuthField>
+                        <AuthField id="reg-password" label="Password" icon={Lock} hint={`At least ${minLen} characters.`} hintId="reg-password-hint">
                             <input
                                 id="reg-password"
                                 className="form-input"
@@ -152,10 +155,8 @@ export default function RegisterPage({ onRegister }) {
                                 disabled={!open}
                                 required
                             />
-                            <span className="form-hint" id="reg-password-hint">At least {minLen} characters.</span>
-                        </div>
-                        <div className="form-group">
-                            <label className="form-label" htmlFor="reg-confirm">Confirm password</label>
+                        </AuthField>
+                        <AuthField id="reg-confirm" label="Confirm password" icon={Lock}>
                             <input
                                 id="reg-confirm"
                                 className="form-input"
@@ -166,7 +167,7 @@ export default function RegisterPage({ onRegister }) {
                                 disabled={!open}
                                 required
                             />
-                        </div>
+                        </AuthField>
                         <button
                             className="btn btn-primary btn-lg btn-block auth-submit"
                             type="submit"

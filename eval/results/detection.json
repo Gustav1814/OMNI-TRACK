@@ -20,7 +20,7 @@
       "recall_at_conf0.5": 0.7468,
       "n_frames": 487,
       "n_gt_boxes": 1169,
-      "ms_per_frame": 27.1,
+      "ms_per_frame": 28.1,
       "model": "yolo11m.pt",
       "imgsz": 960
     },
@@ -32,7 +32,7 @@
         "recall_at_conf0.5": 0.7468,
         "n_frames": 487,
         "n_gt_boxes": 1169,
-        "ms_per_frame": 27.1,
+        "ms_per_frame": 28.1,
         "model": "yolo11m.pt",
         "imgsz": 960
       },
@@ -43,7 +43,7 @@
         "recall_at_conf0.5": 0.7365,
         "n_frames": 487,
         "n_gt_boxes": 1169,
-        "ms_per_frame": 11.9,
+        "ms_per_frame": 11.6,
         "model": "yolo11s.pt",
         "imgsz": 640
       },
@@ -54,7 +54,7 @@
         "recall_at_conf0.5": 0.7237,
         "n_frames": 487,
         "n_gt_boxes": 1169,
-        "ms_per_frame": 15.1,
+        "ms_per_frame": 17.6,
         "model": "yolo11s.pt",
         "imgsz": 960
       },
@@ -65,9 +65,31 @@
         "recall_at_conf0.5": 0.6039,
         "n_frames": 487,
         "n_gt_boxes": 1169,
-        "ms_per_frame": 11.7,
+        "ms_per_frame": 10.3,
         "model": "yolov8n.pt",
         "imgsz": 640
+      },
+      {
+        "ap50": 0.8297,
+        "max_recall": 0.9401,
+        "precision_at_conf0.5": 0.9571,
+        "recall_at_conf0.5": 0.6484,
+        "n_frames": 487,
+        "n_gt_boxes": 1169,
+        "ms_per_frame": 12.5,
+        "model": "yolo26n.pt",
+        "imgsz": 640
+      },
+      {
+        "ap50": 0.8032,
+        "max_recall": 0.9204,
+        "precision_at_conf0.5": 0.9586,
+        "recall_at_conf0.5": 0.6133,
+        "n_frames": 487,
+        "n_gt_boxes": 1169,
+        "ms_per_frame": 14.5,
+        "model": "yolo26n.pt",
+        "imgsz": 960
       }
     ]
   },
@@ -102,15 +124,15 @@
     "torch": "2.15.0+cu132"
   },
   "git": {
-    "commit": "0ac99f49280d3398adc6e8232b5bd415ff466750",
+    "commit": "b31ac138ce1918f8d4be2dd255cd798c96b34545",
     "branch": "remediation-dev-box",
     "dirty": true
   },
   "script": "eval/detect.py",
-  "command": "detect.py --threads 4",
-  "created_at": "2026-11-16T13:20:04+00:00",
-  "duration_s": 93.6,
-  "peak_rss_mb": 1629.3,
+  "command": "detect.py --variant yolo11m.pt@960 --variant yolo11s.pt@640 --variant yolo11s.pt@960 --variant yolov8n.pt@640 --variant yolo26n.pt@640 --variant yolo26n.pt@960",
+  "created_at": "2026-12-03T23:55:31+00:00",
+  "duration_s": 148.6,
+  "peak_rss_mb": 1628.6,
   "notes": [
     "GT boxes shorter than 24px are ignore regions (far-field people a few px tall).",
     "CAVIAR labels only scenario-relevant people; unlabelled real people count as false positives.",

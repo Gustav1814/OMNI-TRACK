@@ -8,21 +8,25 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import {
+    AlertTriangle, BarChart3, Cpu, EyeOff, ScanFace, Users, PieChart,
+} from 'lucide-react';
 import {
     Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { demographicsAPI } from '../services/api';
 import useLivePoll from '../hooks/useLivePoll';
-import Metric from '../components/ui/Metric';
-import { useTokens, withAlpha } from '../lib/tokens';
+import { Gauge } from '../components/ui';
+import { useTokens } from '../lib/tokens';
 import { rechartsTheme } from '../lib/chartTheme';
-import { AnalyticsPage, DASH, FeatureCard, HeroRow, NoData, Panel, Seg } from '../components/zones/analyticsUi';
+import {
+    AnalyticsPage, DASH, Deck, GaugeRow, GlowDefs, NoData, Panel, Readout, Seg, nb, useChartInk, useGlowId,
+} from '../components/zones/analyticsUi';
 
 const AGE_ORDER = ['0-2', '3-9', '10-19', '20-29', '30-39', '40-49', '50-59', '60-69', '70+', '0-12', '<18', '13-17', '18-24', '18-25', '25-34', '26-35', '35-44', '36-45', '45-54', '46-55', '55-64', '55+', '56+', '65+'];
 // Fixed slot per gender key: colour follows the category, never the ranking.
 const GENDER_ORDER = ['male', 'female', 'other', 'unknown'];
-const GENDER_SLOT = { male: 1, female: 2, other: 3 }; // unknown -> neutral
+const GENDER_SLOT = { male: 1, female: 7, other: 3 }; // unknown -> neutral; orange (2) stays the highlight
 const WINDOWS = [
     { value: 24, label: '24 h' },
     { value: 168, label: '7 days' },
@@ -77,23 +81,6 @@ function genderRank(k) {
     return i >= 0 ? i : GENDER_ORDER.length;
 }
 
-/** Progress toward the server's minimum sample. Shown whenever the breakdown is withheld. */
-function SampleProgress({ count, min }) {
-    if (min == null || min <= 0) return null;
-    const share = Math.min(100, (count / min) * 100);
-    return (
-        <div className="meter meter--accent">
-            <div className="meter-head">
-                <span>Visits sampled before the breakdown is shown</span>
-                <strong>{count.toLocaleString()} of {min.toLocaleString()}</strong>
-            </div>
-            <div className="meter-track" role="progressbar" aria-valuemin={0} aria-valuemax={min} aria-valuenow={count} aria-label="Sample progress">
-                <div className="meter-fill" style={{ '--value': `${share}%` }} />
-            </div>
-        </div>
-    );
-}
-
 export default function DemographicsPage({ embedded = false }) {
     const [zone, setZone] = useState('');
     const [debounced, setDebounced] = useState('');
@@ -109,6 +96,8 @@ export default function DemographicsPage({ embedded = false }) {
     useEffect(() => { refresh(); }, [debounced, hours, refresh]);
     const t = useTokens();
     const th = rechartsTheme(t);
+    const ink = useChartInk(t);
+    const glowId = useGlowId();
 
     const d = useMemo(() => normalise(raw), [raw]);
 
@@ -167,74 +156,103 @@ export default function DemographicsPage({ embedded = false }) {
 
             {error && <div className="alert-banner danger">Unable to reach the demographics service.</div>}
 
-            <HeroRow
-                hero={{
-                    label: `Visits sampled, ${windowLabel}`,
-                    value: d ? d.sampleCount : null,
-                    foot: d?.minSample != null
-                        ? (d.sampleCount >= d.minSample ? 'Minimum sample reached' : `${Math.max(0, d.minSample - d.sampleCount)} more needed before any breakdown is shown`)
-                        : 'Each visit is counted once, from its clearest face',
-                }}
+            <Deck
+                label="Audience estimate"
+                main={(
+                    <Panel
+                        icon={BarChart3}
+                        title="Age bands"
+                        sub={showBreakdown
+                            ? `${ageTotal.toLocaleString()} visits with an age estimate · largest band highlighted`
+                            : `Estimated age band per visit, last ${windowLabel}${debounced ? ` · zone filter: ${debounced}` : ''}`}
+                        fill
+                    >
+                        <div className="an-grow">
+                            {!d && loading && !error ? <NoData title="Loading demographics" /> : null}
+                            {!d && error ? <NoData title="Demographics unavailable">The demographics service did not answer; retrying.</NoData> : null}
+                            {modelMissing ? (
+                                <NoData title="Age and gender estimation is off">
+                                    {d.reason ? `${d.reason} ` : ''}Install the ONNX age and gender model on the server to start recording estimates. Nothing is shown until real samples exist.
+                                </NoData>
+                            ) : null}
+                            {noData || insufficient ? (
+                                <NoData title={insufficient ? `${d.sampleCount} of ${d.minSample} visits needed` : 'No visits recorded in this window'}>
+                                    {insufficient
+                                        ? 'The breakdown is withheld until the minimum sample is reached, because percentages from a handful of visits mislead.'
+                                        : (d.reason || `${d.model?.name ? `${d.model.name} is installed, but no` : 'No'} visits with a usable face were recorded in the last ${windowLabel}${debounced ? ` for zone "${debounced}"` : ''}. Start a camera with demographics enabled.`)}
+                                </NoData>
+                            ) : null}
+                            {showBreakdown ? (
+                                ageData.length === 0 ? (
+                                    <NoData title="No age estimates in this window" />
+                                ) : (
+                                    <div className="an-chart">
+                                        <ResponsiveContainer>
+                                            <BarChart data={ageData} margin={{ top: 24, right: 4, left: -8, bottom: 0 }} barCategoryGap="24%">
+                                                <GlowDefs id={glowId} color={ink.highlight} glow={ink.glow} />
+                                                <CartesianGrid {...th.grid} />
+                                                <XAxis dataKey="name" {...th.xAxis} interval={0} />
+                                                <YAxis {...th.yAxis} allowDecimals={false} />
+                                                <Tooltip {...th.tooltip} cursor={{ fill: ink.cursor }} formatter={(v) => [`${v.toLocaleString()} (${pct(v, ageTotal)})`, 'Visits']} />
+                                                <Bar dataKey="count" name="Visits" radius={th.bar.radius} maxBarSize={th.bar.maxBarSize}>
+                                                    {ageData.map((r) => {
+                                                        const isTop = topAge && r.name === topAge.name;
+                                                        return <Cell key={r.name} fill={isTop ? ink.highlight : ink.bar} filter={isTop ? `url(#${glowId})` : undefined} />;
+                                                    })}
+                                                    <LabelList dataKey="count" position="top" formatter={(v) => nb(pct(v, ageTotal))} {...th.xAxis.tick} fill={t.text2} />
+                                                </Bar>
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                )
+                            ) : null}
+                        </div>
+                    </Panel>
+                )}
             >
-                <Metric label="Largest age band" value={showBreakdown && topAge ? topAge.name : null} size="sm" />
-                <Metric label="Model" value={modelLabel} size="sm" sub={modelSub} />
-            </HeroRow>
-
-            <div className="an-grid an-grid--feature">
-                <FeatureCard
-                    label="Visits without a usable face"
-                    value={d?.unattributed ?? null}
-                    sub={d?.unattributed != null ? `Left out of every percentage, last ${windowLabel}` : 'Visits where no face was clear enough to estimate'}
+                {d && !modelMissing && d.minSample != null && d.sampleCount < d.minSample ? (
+                    <GaugeRow>
+                        <Gauge
+                            label="Minimum sample"
+                            value={d.sampleCount}
+                            max={d.minSample}
+                            sub={`${Math.max(0, d.minSample - d.sampleCount)} more visits before any breakdown is shown`}
+                        />
+                    </GaugeRow>
+                ) : null}
+                <Readout
+                    icon={ScanFace}
+                    label="Visits sampled"
+                    value={d ? d.sampleCount : null}
+                    sub={d?.minSample != null
+                        ? (d.sampleCount >= d.minSample ? `Minimum of ${d.minSample} reached, last ${windowLabel}` : `Breakdown after ${d.minSample}, last ${windowLabel}`)
+                        : 'Each visit counted once, from its clearest face'}
                 />
-                {!d && loading && !error ? (
-                    <Panel title="Breakdown"><NoData title="Loading demographics" /></Panel>
-                ) : null}
-                {!d && error ? (
-                    <Panel title="Breakdown"><NoData title="Demographics unavailable" /></Panel>
-                ) : null}
-                {modelMissing ? (
-                    <Panel title="Breakdown">
-                        <NoData title="Age and gender estimation is off">
-                            {d.reason ? `${d.reason} ` : ''}Install the ONNX age and gender model on the server to start recording estimates. Nothing is shown until real samples exist.
-                        </NoData>
-                    </Panel>
-                ) : null}
-                {noData || insufficient ? (
-                    <Panel title="Breakdown" sub={debounced ? `Zone filter: ${debounced}` : undefined}>
-                        <NoData title={insufficient ? `${d.sampleCount} of ${d.minSample} visits needed` : 'No visits recorded in this window'}>
-                            {insufficient
-                                ? 'The breakdown is withheld until the minimum sample is reached, because percentages from a handful of visits mislead.'
-                                : (d.reason || `${d.model?.name ? `${d.model.name} is installed, but no` : 'No'} visits with a usable face were recorded in the last ${windowLabel}${debounced ? ` for zone "${debounced}"` : ''}. Start a camera with demographics enabled.`)}
-                        </NoData>
-                        <SampleProgress count={d.sampleCount} min={d.minSample} />
-                    </Panel>
-                ) : null}
-                {showBreakdown ? (
-                    <Panel title="Age bands" sub={`${ageTotal.toLocaleString()} visits with an age estimate. Largest band highlighted.`}>
-                        {ageData.length === 0 ? (
-                            <NoData title="No age estimates in this window" />
-                        ) : (
-                            <div className="an-chart">
-                                <ResponsiveContainer>
-                                    <BarChart data={ageData} margin={{ top: 24, right: 0, left: -8, bottom: 0 }}>
-                                        <CartesianGrid {...th.grid} />
-                                        <XAxis dataKey="name" {...th.xAxis} interval={0} />
-                                        <YAxis {...th.yAxis} allowDecimals={false} />
-                                        <Tooltip {...th.tooltip} cursor={{ fill: withAlpha(t.text, 0.04) }} formatter={(v) => [`${v.toLocaleString()} (${pct(v, ageTotal)})`, 'Visits']} />
-                                        <Bar dataKey="count" name="Visits" radius={[4, 4, 0, 0]} maxBarSize={36}>
-                                            {ageData.map((r) => <Cell key={r.name} fill={topAge && r.name === topAge.name ? t.highlight : t.neutral} />)}
-                                            <LabelList dataKey="count" position="top" formatter={(v) => pct(v, ageTotal)} {...th.xAxis.tick} />
-                                        </Bar>
-                                    </BarChart>
-                                </ResponsiveContainer>
-                            </div>
-                        )}
-                    </Panel>
-                ) : null}
-            </div>
+                <Readout
+                    icon={EyeOff}
+                    label="No usable face"
+                    value={d?.unattributed ?? null}
+                    tone="muted"
+                    sub={d?.unattributed != null ? 'Visits left out of every percentage' : 'Visits with no face clear enough'}
+                />
+                <Readout
+                    icon={Users}
+                    label="Largest age band"
+                    value={showBreakdown && topAge ? topAge.name : null}
+                    sub={showBreakdown && topAge ? `${pct(topAge.count, ageTotal)} of visits with an age estimate` : 'Shown once the sample is large enough'}
+                />
+                <Readout
+                    icon={Cpu}
+                    label="Model"
+                    value={modelLabel}
+                    small
+                    tone={modelMissing ? 'warn' : 'muted'}
+                    sub={modelSub || 'Age and gender estimator'}
+                />
+            </Deck>
 
             {showBreakdown ? (
-                <Panel title="Gender, estimated" sub={`${genderTotal.toLocaleString()} visits with a gender estimate`}>
+                <Panel icon={PieChart} title="Gender, estimated" sub={`${genderTotal.toLocaleString()} visits with a gender estimate · inferred from appearance, not identity`}>
                     {genderRows.length === 0 ? (
                         <NoData title="No gender estimates in this window" />
                     ) : (

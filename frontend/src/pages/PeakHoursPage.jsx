@@ -7,16 +7,18 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { BarChart3, CalendarClock, CalendarDays, Clock, TrendingDown } from 'lucide-react';
 import {
     Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { peakHoursAPI } from '../services/api';
 import useLivePoll from '../hooks/useLivePoll';
-import Metric from '../components/ui/Metric';
-import { useTokens, withAlpha } from '../lib/tokens';
+import { Gauge } from '../components/ui';
+import { useTokens } from '../lib/tokens';
 import { rechartsTheme } from '../lib/chartTheme';
 import {
-    AnalyticsPage, Definitions, FeatureCard, HeroRow, NoData, Panel, Seg, fmtNum, hourLabel,
+    AnalyticsPage, Deck, Definitions, GaugeRow, GlowDefs, NoData, Panel, Readout, Seg, fmtNum, hourLabel,
+    useChartInk, useGlowId,
 } from '../components/zones/analyticsUi';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -36,6 +38,8 @@ export default function PeakHoursPage({ embedded = false }) {
     useEffect(() => { refreshWeekly(); }, [days, refreshWeekly]);
     const t = useTokens();
     const th = rechartsTheme(t);
+    const ink = useChartInk(t);
+    const glowId = useGlowId();
 
     const metric = data?.metric || 'visitors';
     const metricLabel = metric === 'entries' ? 'Entries' : 'Visitors';
@@ -66,7 +70,7 @@ export default function PeakHoursPage({ embedded = false }) {
         const c = chart[index];
         if (!c || c.value == null || c.value <= 0) return null;
         return (
-            <text x={x + width / 2} y={y - 6} textAnchor="middle" fill={c.isPeak ? t.text : t.text2} fontSize={th.xAxis.tick.fontSize} fontFamily={th.xAxis.tick.fontFamily}>
+            <text x={x + width / 2} y={y - 6} textAnchor="middle" fill={c.isPeak ? t.text : t.text3} fontWeight={c.isPeak ? 600 : 400} fontSize={th.xAxis.tick.fontSize} fontFamily={th.xAxis.tick.fontFamily}>
                 {fmtNum(c.value)}
             </text>
         );
@@ -89,60 +93,88 @@ export default function PeakHoursPage({ embedded = false }) {
         >
             {error && <div className="alert-banner danger">Unable to reach footfall analytics.</div>}
 
-            <HeroRow
-                hero={{
-                    label: `Peak hour${data?.date ? `, ${data.date}` : ''}`,
-                    value: hasPeak ? hourLabel(data.peak_hour) : null,
-                    foot: hasPeak && data?.peak_count != null
-                        ? `${fmtNum(data.peak_count)} ${metricLabel.toLowerCase()} in that hour, the most of the day`
-                        : 'No hour observed on this day',
-                }}
-            >
-                <Metric label="Quietest observed hour" value={quietest ? quietest.hour : null} size="sm" sub={quietest ? `${fmtNum(quietest.value)} ${metricLabel.toLowerCase()}` : 'Needs two observed hours'} />
-                <Metric label="Hours observed" value={data ? data.observed_hours ?? null : null} unit="of 24" />
-            </HeroRow>
-
-            <div className="an-grid an-grid--feature">
-            <FeatureCard
-                label={`Busiest slot, last ${days} days`}
-                value={weeklyPeak ? `${WEEKDAYS[weeklyPeak.weekday - 1]} ${hourLabel(weeklyPeak.hour)}` : null}
-                sub={weeklyPeak ? `${fmtNum(weeklyPeak.visitors)} visitors in that hour` : 'No visitors recorded in this period'}
-            />
-            <Panel
-                title={`${metricLabel} per hour`}
-                sub={data?.status === 'ok' ? `Busiest hour highlighted.${unobserved ? ` ${unobserved} hour(s) not observed have no bar.` : ''}` : undefined}
-            >
-                {data?.status !== 'ok' ? (
-                    <NoData title="No footfall measured on this day">
-                        Footfall is counted while cameras are analysed. Draw an entry line at the door for exact entry counts.
-                    </NoData>
-                ) : (
-                    <div className="an-chart">
-                        <ResponsiveContainer>
-                            <BarChart data={chart} margin={{ top: 24, right: 0, left: -8, bottom: 0 }} barCategoryGap="20%">
-                                <CartesianGrid {...th.grid} />
-                                <XAxis dataKey="hour" {...th.xAxis} interval={2} />
-                                <YAxis {...th.yAxis} allowDecimals={false} />
-                                <Tooltip
-                                    {...th.tooltip}
-                                    cursor={{ fill: withAlpha(t.text, 0.04) }}
-                                    formatter={(v, _n, p) => (p?.payload?.observed ? [fmtNum(v), metricLabel] : ['not observed', metricLabel])}
-                                />
-                                <Bar dataKey="value" name={metricLabel} radius={[4, 4, 0, 0]}>
-                                    {chart.map((c) => <Cell key={c.hour} fill={c.isPeak ? t.highlight : t.neutral} />)}
-                                    <LabelList dataKey="value" content={valueLabel} />
-                                </Bar>
-                            </BarChart>
-                        </ResponsiveContainer>
-                    </div>
+            <Deck
+                label="Hourly footfall"
+                main={(
+                    <Panel
+                        icon={BarChart3}
+                        title={`${metricLabel} per hour`}
+                        sub={data?.status === 'ok'
+                            ? `${data?.date || 'Selected day'}${data?.timezone ? `, ${data.timezone}` : ''}. Busiest hour highlighted${unobserved ? `; ${unobserved} hour${unobserved === 1 ? '' : 's'} not observed have no bar` : ''}.`
+                            : 'Hourly counts for the selected day'}
+                        fill
+                    >
+                        <div className="an-grow">
+                            {data?.status !== 'ok' ? (
+                                <NoData title="No footfall measured on this day">
+                                    Footfall is counted while cameras are analysed. Draw an entry line at the door for exact entry counts.
+                                </NoData>
+                            ) : (
+                                <div className="an-chart">
+                                    <ResponsiveContainer>
+                                        <BarChart data={chart} margin={{ top: 24, right: 4, left: -8, bottom: 0 }} barCategoryGap="22%">
+                                            <GlowDefs id={glowId} color={ink.highlight} glow={ink.glow} />
+                                            <CartesianGrid {...th.grid} />
+                                            <XAxis dataKey="hour" {...th.xAxis} interval={2} />
+                                            <YAxis {...th.yAxis} allowDecimals={false} />
+                                            <Tooltip
+                                                {...th.tooltip}
+                                                cursor={{ fill: ink.cursor }}
+                                                formatter={(v, _n, p) => (p?.payload?.observed ? [fmtNum(v), metricLabel] : ['not observed', metricLabel])}
+                                            />
+                                            <Bar dataKey="value" name={metricLabel} radius={th.bar.radius} maxBarSize={th.bar.maxBarSize} minPointSize={(_v, i) => (chart[i]?.value == null ? 0 : 3)}>
+                                                {chart.map((c) => (
+                                                    <Cell
+                                                        key={c.hour}
+                                                        fill={c.isPeak ? ink.highlight : ink.bar}
+                                                        filter={c.isPeak ? `url(#${glowId})` : undefined}
+                                                    />
+                                                ))}
+                                                <LabelList dataKey="value" content={valueLabel} />
+                                            </Bar>
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            )}
+                        </div>
+                        <Definitions items={data?.definitions} />
+                    </Panel>
                 )}
-                <Definitions items={data?.definitions} />
-            </Panel>
-            </div>
+            >
+                <GaugeRow>
+                    <Gauge
+                        label="Hours observed"
+                        value={data && data.observed_hours != null ? data.observed_hours : null}
+                        max={24}
+                        sub={data?.date ? `Analysed on ${data.date}` : 'Hours a camera was analysed'}
+                    />
+                </GaugeRow>
+                <Readout
+                    icon={Clock}
+                    label="Peak hour"
+                    value={hasPeak ? hourLabel(data.peak_hour) : null}
+                    sub={hasPeak && data?.peak_count != null
+                        ? `${fmtNum(data.peak_count)} ${metricLabel.toLowerCase()}, the most of the day`
+                        : 'No hour observed on this day'}
+                />
+                <Readout
+                    icon={TrendingDown}
+                    label="Quietest observed hour"
+                    value={quietest ? quietest.hour : null}
+                    sub={quietest ? `${fmtNum(quietest.value)} ${metricLabel.toLowerCase()}` : 'Needs two observed hours'}
+                />
+                <Readout
+                    icon={CalendarClock}
+                    label={`Busiest slot, last ${days} days`}
+                    value={weeklyPeak ? `${WEEKDAYS[weeklyPeak.weekday - 1]} ${hourLabel(weeklyPeak.hour)}` : null}
+                    sub={weeklyPeak ? `${fmtNum(weeklyPeak.visitors)} visitors in that hour` : 'No visitors recorded in this period'}
+                />
+            </Deck>
 
             <Panel
+                icon={CalendarDays}
                 title="Weekly pattern"
-                sub={`Visitors per weekday and hour, last ${days} days`}
+                sub={`Visitors per weekday and hour, last ${days} days, store time. Busiest slot glows.`}
                 actions={<Seg value={days} onChange={setDays} options={DAYS} label="Weekly window" />}
             >
                 {weekly?.status !== 'ok' ? (
@@ -163,10 +195,11 @@ export default function PeakHoursPage({ embedded = false }) {
                                         {Array.from({ length: 24 }, (_, h) => {
                                             const v = heat.grid[`${i + 1}-${h}`];
                                             const has = v != null && v > 0;
+                                            const isPeak = has && weeklyPeak && weeklyPeak.weekday === i + 1 && weeklyPeak.hour === h;
                                             return (
                                                 <div
                                                     key={h}
-                                                    className={`an-heat-cell${has ? '' : ' is-empty'}`}
+                                                    className={`an-heat-cell${has ? '' : ' is-empty'}${isPeak ? ' is-peak' : ''}`}
                                                     title={`${name} ${hourLabel(h)}: ${v != null ? fmtNum(v) : 'no visitors recorded'}`}
                                                     style={has ? { '--v': heat.max ? v / heat.max : 0 } : undefined}
                                                 />

@@ -27,7 +27,9 @@ export function OsdClock({ tz }) {
  * A real camera frame: the live MJPEG when the camera is being analysed,
  * otherwise the camera's latest snapshot (authed blob). Never a placeholder image.
  */
-export default function CameraFrame({ camera, live, tz, hero = false, className = '' }) {
+export default function CameraFrame({
+    camera, live, tz, hero = false, className = '', osd = true, fit = undefined, children = null,
+}) {
     const id = camera?.id;
     const [liveFailed, setLiveFailed] = useState(false);
     const [snap, setSnap] = useState({ id: null, url: null, failed: false });
@@ -60,7 +62,7 @@ export default function CameraFrame({ camera, live, tz, hero = false, className 
     const state = useLive ? 'Rec' : src ? 'Standby' : 'No frame';
 
     return (
-        <div className={`ops-frame vf vf--on-media${hero ? ' ops-frame--hero' : ''}${className ? ` ${className}` : ''}`}>
+        <div className={`ops-frame vf vf--on-media${hero ? ' ops-frame--hero' : ''}${fit ? ` ops-frame--${fit}` : ''}${className ? ` ${className}` : ''}`}>
             {src ? (
                 <img
                     key={useLive ? 'live' : 'snapshot'}
@@ -75,14 +77,17 @@ export default function CameraFrame({ camera, live, tz, hero = false, className 
                     {snap.failed || id == null ? 'No frame recorded yet' : 'Loading frame…'}
                 </span>
             )}
-            <span className="osd-strip ops-frame-osd">
-                <span>
-                    <span className={`live-dot ${useLive ? 'is-live' : ''}`} aria-hidden />
-                    <strong>{state}</strong>
+            {osd ? (
+                <span className="osd-strip ops-frame-osd">
+                    <span>
+                        <span className={`live-dot ${useLive ? 'is-live' : ''}`} aria-hidden />
+                        <strong>{state}</strong>
+                    </span>
+                    <span><strong>{name}</strong></span>
+                    {hero ? <span className="ops-frame-clock"><OsdClock tz={tz} /></span> : null}
                 </span>
-                <span><strong>{name}</strong></span>
-                {hero ? <span className="ops-frame-clock"><OsdClock tz={tz} /></span> : null}
-            </span>
+            ) : null}
+            {children}
         </div>
     );
 }

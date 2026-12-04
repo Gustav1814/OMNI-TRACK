@@ -312,6 +312,7 @@ export const pipelineAPI = {
 export const reidAPI = {
     search: (data) => api.post('/reid/search', data),
     journey: (globalId) => api.get(`/reid/journey/${globalId}`),
+    flows: (hours = 24) => api.get('/reid/flows', { params: { hours } }),
     active: () => api.get('/reid/active'),
     /** Best crop of one identity (JPEG blob); 404 when none is held in memory. */
     thumb: (globalId) => api.get(`/reid/thumb/${encodeURIComponent(globalId)}`, { responseType: 'blob', timeout: 10000 }),

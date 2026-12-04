@@ -190,7 +190,9 @@ class Settings(BaseSettings):
     PRODUCT_MODEL_PATH: str = "general_product_detection.pt"
     PRODUCT_INTERVAL_S: float = 2.0          # Product/shelf model cadence per camera (0 = off)
     PIPELINE_RENDER_THREADS: int = 2         # Annotate + JPEG-encode for viewers off the event loop
+    MEMORY_GUARD: bool = False               # Throttle processing FPS under RAM pressure (off: never drop frames)
     MEMORY_PRESSURE_PCT: float = 90.0        # Above this system RAM use, lower FPS (models are never unloaded)
+    MEMORY_MIN_FREE_GB: float = 1.2          # ...but only while less than this much RAM is actually free
 
     # --- Plugins / Integrations ---
     # Python module names loaded at API startup. Example:

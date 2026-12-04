@@ -13,11 +13,14 @@
  */
 
 import React, { useState } from 'react';
-import { Play } from 'lucide-react';
+import {
+    Clock, Crosshair, FlaskConical, HardDrive, KeyRound, Lock, Play, RefreshCw, ShieldCheck,
+} from 'lucide-react';
 import { apiErrorMessage, systemAPI } from '../services/api';
 import useLivePoll from '../hooks/useLivePoll';
 import useUserRole from '../hooks/useUserRole';
 import PageHeader from '../components/PageHeader';
+import { ModuleHead, ReadoutCell } from '../components/ui';
 
 const pct = (v) => (v == null || Number.isNaN(v) ? '—' : `${(v * 100).toFixed(1)}%`);
 const ap = (v) => (v == null || Number.isNaN(v) ? '—' : Number(v).toFixed(3));
@@ -27,10 +30,10 @@ function postureItems(p) {
     if (!p) return [];
     const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
     return [
-        { label: 'Access token', value: `${p.access_token_minutes} min`, sub: `Signed JWT (${p.jwt_algorithm})` },
-        { label: 'Refresh token', value: plural(p.refresh_token_days, 'day', 'days'), sub: 'Rotated; reuse revokes the session' },
-        { label: 'Lockout', value: plural(p.login_max_failures, 'failure', 'failures'), sub: `${p.login_lockout_minutes} min lock, plus a per-IP rate limit` },
-        { label: 'At rest', value: p.encryption_at_rest || 'Not configured', sub: 'Face crops, snapshots, audit metadata' },
+        { icon: Clock, label: 'Access token', value: `${p.access_token_minutes} min`, sub: `Signed JWT (${p.jwt_algorithm})` },
+        { icon: RefreshCw, label: 'Refresh token', value: plural(p.refresh_token_days, 'day', 'days'), sub: 'Rotated; reuse revokes the session' },
+        { icon: Lock, label: 'Lockout', value: plural(p.login_max_failures, 'failure', 'failures'), sub: `${p.login_lockout_minutes} min lock, plus a per-IP rate limit` },
+        { icon: HardDrive, label: 'At rest', value: p.encryption_at_rest || 'Not configured', sub: 'Face crops, snapshots, audit metadata' },
     ];
 }
 
@@ -65,37 +68,43 @@ export default function SecurityPage({ embedded = false }) {
                 />
             )}
 
-            <section className="panel panel--flush adm-flush" aria-label="Access controls">
+            <section className="panel adm-module" aria-label="Access controls">
                 <div className="panel-body">
-                    <div>
-                        <h2 className="adm-status-title">Deny by default. Every change needs the admin role.</h2>
-                        <p className="adm-status-msg">The backend checks the role on every request; the navigation only mirrors it.</p>
-                    </div>
+                    <ModuleHead
+                        icon={ShieldCheck}
+                        title="Access controls"
+                        sub="Deny by default: every change needs the admin role. The backend checks the role on every request; the navigation only mirrors it."
+                    >
+                        <span className={`pill ${posture ? 'pill-success' : postureError ? 'pill-warn' : 'pill-neutral'}`}>
+                            {posture ? 'Enforced' : postureError ? 'Not readable' : 'Reading'}
+                        </span>
+                    </ModuleHead>
                     {postureError && !posture ? (
-                        <p className="adm-status-msg">Could not read the live security settings from the API.</p>
-                    ) : null}
-                    <div className="kpi-strip">
-                        {postureItems(posture).map((m) => (
-                            <div className="metric" key={m.label}>
-                                <span className="metric-label">{m.label}</span>
-                                <span className="adm-text-value">{m.value}</span>
-                                <span className="metric-sub">{m.sub}</span>
-                            </div>
-                        ))}
-                    </div>
+                        <div className="alert-banner warning" role="status">Could not read the live security settings from the API.</div>
+                    ) : (
+                        <div className="ui-cells" style={{ '--cells': 4 }}>
+                            {posture
+                                ? postureItems(posture).map((m) => (
+                                    <ReadoutCell key={m.label} icon={m.icon} label={m.label} value={m.value} sub={m.sub} />
+                                ))
+                                : ['Access token', 'Refresh token', 'Lockout', 'At rest'].map((l) => (
+                                    <ReadoutCell key={l} icon={KeyRound} label={l} value={null} sub="Reading the live setting" />
+                                ))}
+                        </div>
+                    )}
                 </div>
             </section>
 
             <div className="adm-grid-wide">
-                <section className="panel">
+                <section className="panel adm-module">
                     <div className="panel-body">
-                        <div className="panel-head">
-                            <div>
-                                <h2 className="panel-title">Adversarial robustness</h2>
-                                <p className="panel-sub">{status?.method || 'ART FGSM and PGD against the deployed person detector.'}</p>
-                            </div>
+                        <ModuleHead
+                            icon={Crosshair}
+                            title="Adversarial robustness"
+                            sub={status?.method || 'ART FGSM and PGD against the deployed person detector.'}
+                        >
                             {report && <span className="count-badge">{new Date(report.created_at).toLocaleDateString()}</span>}
-                        </div>
+                        </ModuleHead>
                         {!report ? (
                             <div className="empty-state">
                                 <span className="empty-state-title">No robustness report yet</span>
@@ -106,22 +115,19 @@ export default function SecurityPage({ embedded = false }) {
                             </div>
                         ) : (
                             <>
-                                <div className="kpi-strip">
-                                    <div className="metric">
-                                        <span className="metric-label">Clean AP@0.5</span>
-                                        <span className="adm-text-value">{ap(report.clean?.ap50)}</span>
-                                        <span className="metric-sub">Recall {pct(report.clean?.recall)}</span>
-                                    </div>
-                                    <div className="metric">
-                                        <span className="metric-label">FGSM {report.fgsm?.linf_255}/255</span>
-                                        <span className="adm-text-value">{ap(report.fgsm?.ap50)}</span>
-                                        <span className="metric-sub">Drop {report.fgsm?.drop?.rel_pct ?? '—'}%</span>
-                                    </div>
-                                    <div className="metric">
-                                        <span className="metric-label">PGD-{report.params?.pgd_steps} {report.pgd?.linf_255}/255</span>
-                                        <span className="adm-text-value">{ap(report.pgd?.ap50)}</span>
-                                        <span className="metric-sub">Drop {report.pgd?.drop?.rel_pct ?? '—'}%</span>
-                                    </div>
+                                <div className="ui-cells" style={{ '--cells': 3 }}>
+                                    <ReadoutCell label="Clean AP@0.5" value={ap(report.clean?.ap50)} sub={`Recall ${pct(report.clean?.recall)}`} />
+                                    <ReadoutCell
+                                        label={`FGSM ${report.fgsm?.linf_255}/255`}
+                                        value={ap(report.fgsm?.ap50)}
+                                        sub={`Drop ${report.fgsm?.drop?.rel_pct ?? '—'}%`}
+                                    />
+                                    <ReadoutCell
+                                        label={`PGD-${report.params?.pgd_steps} ${report.pgd?.linf_255}/255`}
+                                        value={ap(report.pgd?.ap50)}
+                                        sub={`Drop ${report.pgd?.drop?.rel_pct ?? '—'}%`}
+                                        tone="danger"
+                                    />
                                 </div>
                                 <dl className="adm-kv adm-kv--spaced">
                                     <dt>Model</dt><dd>{`${report.model} at ${report.imgsz} px on ${report.device}`}</dd>
@@ -131,7 +137,7 @@ export default function SecurityPage({ embedded = false }) {
                                     {Object.entries(report.defences || {}).map(([name, d]) => (
                                         <React.Fragment key={name}>
                                             <dt>Defence: {name.replace('_', ' ')}</dt>
-                                            <dd className="num">{`Clean ${ap(d.clean?.ap50)} · FGSM ${ap(d.fgsm?.ap50)} · PGD ${ap(d.pgd?.ap50)}`}</dd>
+                                            <dd className="num mono">{`Clean ${ap(d.clean?.ap50)} · FGSM ${ap(d.fgsm?.ap50)} · PGD ${ap(d.pgd?.ap50)}`}</dd>
                                         </React.Fragment>
                                     ))}
                                     <dt>Run</dt>
@@ -147,16 +153,13 @@ export default function SecurityPage({ embedded = false }) {
                     </div>
                 </section>
 
-                <section className="panel">
+                <section className="panel adm-module">
                     <div className="panel-body">
-                        <div className="panel-head">
-                            <div>
-                                <h2 className="panel-title">Run an evaluation</h2>
-                                <p className="panel-sub">Admins only. A CPU run takes several minutes.</p>
-                            </div>
-                        </div>
+                        <ModuleHead icon={FlaskConical} title="Run an evaluation" sub="Admins only. A CPU run takes several minutes.">
+                            {running ? <span className="pill pill-warn">{capitalise(job.status)}</span> : null}
+                        </ModuleHead>
                         {status && !status.art_available && (
-                            <div className="alert-banner danger" role="alert">
+                            <div className="alert-banner danger adm-gap-b" role="alert">
                                 The adversarial-robustness-toolbox package is not installed in the backend environment.
                             </div>
                         )}
@@ -167,13 +170,11 @@ export default function SecurityPage({ embedded = false }) {
                                 onChange={(v) => setParams({ ...params, eps255: v })} />
                             <NumInput id="rb-steps" label="PGD steps" value={params.pgd_steps} min={1} max={50}
                                 onChange={(v) => setParams({ ...params, pgd_steps: v })} />
-                            <div>
-                                <button type="button" className="btn btn-primary btn-sm" onClick={run}
-                                    disabled={!canAdmin || busy || running || !status?.art_available}>
-                                    <Play size={16} strokeWidth={1.75} />
-                                    {running ? `Evaluation ${job.status}…` : busy ? 'Starting…' : 'Run evaluation'}
-                                </button>
-                            </div>
+                            <button type="button" className="btn btn-primary btn-block" onClick={run}
+                                disabled={!canAdmin || busy || running || !status?.art_available}>
+                                <Play size={16} strokeWidth={1.75} />
+                                {running ? `Evaluation ${job.status}…` : busy ? 'Starting…' : 'Run evaluation'}
+                            </button>
                             {job.status === 'failed' && <div className="alert-banner danger" role="alert">Last run failed: {job.error}</div>}
                             {error && <div className="alert-banner danger" role="alert">{error}</div>}
                         </div>
@@ -184,13 +185,17 @@ export default function SecurityPage({ embedded = false }) {
     );
 }
 
+const capitalise = (s) => (s ? `${s.charAt(0).toUpperCase()}${s.slice(1)}` : s);
+
 function NumInput({ id, label, value, onChange, min, max }) {
     return (
-        <div className="form-group">
-            <label className="form-label" htmlFor={id}>{label}</label>
+        <div className="form-group adm-num">
+            <div className="adm-num-head">
+                <label className="form-label" htmlFor={id}>{label}</label>
+                <span className="form-hint">{min} to {max}</span>
+            </div>
             <input id={id} className="form-input num" type="number" value={value} min={min} max={max}
                 onChange={(e) => onChange(Math.max(min, Math.min(max, Number(e.target.value) || min)))} />
-            <span className="form-hint">{min} to {max}</span>
         </div>
     );
 }

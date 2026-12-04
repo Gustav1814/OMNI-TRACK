@@ -8,12 +8,13 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Bell, Download, RefreshCw } from 'lucide-react';
+import { Bell, Download, FileDown, Images, RefreshCw } from 'lucide-react';
 import { apiErrorMessage, camerasAPI, evidenceAPI } from '../services/api';
 import CaptureGrid from '../components/captures/CaptureGrid';
 import CaptureViewer from '../components/captures/CaptureViewer';
 import ExportPanel from '../components/captures/ExportPanel';
 import { SOURCE_LABEL, cameraLabel, useStoreTimezone } from '../components/alerts/alertFormat';
+import ModuleHead from '../components/ops/ModuleHead';
 
 const PAGE_SIZE = 60;
 const DEFAULTS = { camera_id: '', source: '', kind: '' };
@@ -175,27 +176,22 @@ export default function CapturesPage({ embedded = false }) {
 
             {showExport && (
                 <section className="panel ops-panel" id="captures-export" aria-labelledby="captures-export-title">
-                    <div className="panel-head">
-                        <div>
-                            <h2 className="panel-title" id="captures-export-title">Export data</h2>
-                            <p className="panel-sub">Raw records as recorded by the server. Times in the file are UTC.</p>
-                        </div>
-                    </div>
+                    <ModuleHead icon={FileDown} id="captures-export-title" title="Export data" sub="Raw records as recorded by the server. Times in the file are UTC." />
                     <div className="panel-body"><ExportPanel /></div>
                 </section>
             )}
 
             <section className="panel ops-panel" aria-labelledby="captures-evidence">
-                <div className="panel-head">
-                    <div>
-                        <h2 className="panel-title" id="captures-evidence">Evidence</h2>
-                        <p className="panel-sub">
-                            {loading
-                                ? 'Loading…'
-                                : `${visible.length} shown${total > items.length ? ` of ${total}` : ''}. Snapshots and clips saved when an alert opened or fire was detected.`}
-                        </p>
-                    </div>
-                </div>
+                <ModuleHead
+                    icon={Images}
+                    id="captures-evidence"
+                    title="Evidence"
+                    sub={loading
+                        ? 'Loading…'
+                        : `${visible.length} shown${total > items.length ? ` of ${total}` : ''}. Snapshots and clips saved when an alert opened or fire was detected. Stored encrypted.`}
+                >
+                    {!pending ? <span className="ops-tag">{total.toLocaleString()}</span> : null}
+                </ModuleHead>
                 <div className="panel-body ops-col-body">
                     <div className="ops-filter-bar">
                         <div className="form-group">

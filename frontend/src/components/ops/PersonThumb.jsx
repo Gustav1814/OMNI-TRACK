@@ -55,7 +55,8 @@ export default function PersonThumb({ gid, size = 'sm' }) {
     if (!src) {
         return (
             <span className={`${cls} is-empty`} aria-hidden>
-                <User size={size === 'lg' ? 24 : 16} strokeWidth={1.75} />
+                <User size={size === 'sm' ? 16 : 24} strokeWidth={1.75} />
+                {size === 'card' ? <span className="person-thumb-note">No crop held</span> : null}
             </span>
         );
     }

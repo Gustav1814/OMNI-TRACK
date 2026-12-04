@@ -920,6 +920,9 @@ async def get_dashboard_overview(
                 open_alerts.append({"camera_id": c["camera_id"], "zone_id": None, "zone_name": None, "alert_type": "fire"})
 
     occ = [c["occupancy"] for c in cams if c.get("occupancy") is not None]
+    # Capacity of the crowd zones behind that occupancy (as configured on each zone; None if unset).
+    occ_cap = sum(int(z.get("capacity") or 0) for c in cams if c.get("occupancy") is not None
+                  for z in c.get("zones", []) if z.get("zone_type") == "crowd")
     wait_med = (await db.execute(
         select(_pct(0.5, ZoneEvent.duration_s)).where(ZoneEvent.event_type == "queue_wait", ZoneEvent.ts >= start)
     )).scalar()
@@ -939,6 +942,7 @@ async def get_dashboard_overview(
         "timezone": _tz_name(),
         "cameras": {"total": total_cameras, "streaming": streaming, "analysed_live": len(cams)},
         "current_occupancy": sum(occ) if occ else None,
+        "occupancy_capacity": occ_cap or None,
         "visitors_today": visitors,
         "entries_today": entries,
         "footfall_metric": metric,

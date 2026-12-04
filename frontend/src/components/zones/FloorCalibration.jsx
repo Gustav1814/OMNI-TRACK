@@ -8,7 +8,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Trash2, X } from 'lucide-react';
+import { Cctv, RefreshCw, Trash2, X } from 'lucide-react';
 import { reidAPI } from '../../services/api';
 import { useSnapshot } from './ZoneEditor';
 
@@ -122,19 +122,25 @@ export default function FloorCalibration({ cameras = [], canEdit = false }) {
 
     return (
         <div className="zone-editor">
-            <div>
+            <div className="zone-stage">
                 <div className="zone-toolbar">
-                    <label className="sr-only" htmlFor="calib-camera">Camera</label>
-                    <select id="calib-camera" className="form-select" value={cameraId} onChange={(e) => setCameraId(e.target.value)} disabled={busy}>
-                        {cameras.map((c) => (
-                            <option key={c.id} value={c.id}>
-                                {(c.name || `Camera ${c.id}`) + (saved[String(c.id)] ? ' · calibrated' : '')}
-                            </option>
-                        ))}
-                    </select>
-                    <button type="button" className="btn btn-secondary btn-xs" onClick={snap.reload} disabled={snap.loading}>
-                        <RefreshCw size={14} strokeWidth={1.75} /> {snap.loading ? 'Loading frame…' : 'Refresh frame'}
+                    <div className="zone-select">
+                        <Cctv size={15} strokeWidth={1.8} aria-hidden />
+                        <label className="sr-only" htmlFor="calib-camera">Camera</label>
+                        <select id="calib-camera" className="form-select" value={cameraId} onChange={(e) => setCameraId(e.target.value)} disabled={busy}>
+                            {cameras.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                    {(c.name || `Camera ${c.id}`) + (saved[String(c.id)] ? ' · calibrated' : '')}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={snap.reload} disabled={snap.loading}>
+                        <RefreshCw size={14} strokeWidth={1.75} className={snap.loading ? 'spin' : undefined} /> {snap.loading ? 'Loading frame…' : 'Refresh frame'}
                     </button>
+                    <span className="zone-toolbar-status">
+                        <span className={`pill ${current ? 'pill-success' : 'pill-neutral'}`}>{current ? 'Calibrated' : 'Not calibrated'}</span>
+                    </span>
                 </div>
 
                 <div
@@ -176,26 +182,34 @@ export default function FloorCalibration({ cameras = [], canEdit = false }) {
             <div className="zone-side">
                 {message ? <div className={`alert-banner ${message.tone}`} role="status">{message.text}</div> : null}
 
-                <dl className="adm-kv">
-                    <dt>This camera</dt>
-                    <dd>
-                        {current ? (
-                            <>
-                                <span className="pill pill-success">Calibrated</span>
-                                <span className="tabular calib-meta">
-                                    {current.points ? `${current.points.length} points` : 'Matrix'}
-                                    {current.rmse_m != null ? ` · ±${current.rmse_m.toFixed(2)} m` : ''}
-                                </span>
-                            </>
-                        ) : <span className="pill pill-neutral">Not calibrated</span>}
-                    </dd>
-                    <dt>Cross-camera fusion</dt>
-                    <dd>{fusion ? (fusion.startsWith('on') ? 'On' : 'Off, needs 2 or more calibrated cameras') : '—'}</dd>
-                </dl>
+                <div className="zone-card">
+                    <ul className="ops-status-list calib-status">
+                        <li className="ops-status-row">
+                            <span className="ops-status-label">This camera</span>
+                            <span className="ops-status-value">
+                                {current ? (
+                                    <span className="tabular">
+                                        {current.points ? `${current.points.length} points` : 'Matrix'}
+                                        {current.rmse_m != null ? ` · ±${current.rmse_m.toFixed(2)} m` : ''}
+                                    </span>
+                                ) : <span className="pill pill-neutral">Not calibrated</span>}
+                            </span>
+                        </li>
+                        <li className="ops-status-row">
+                            <span className="ops-status-label">Cross-camera fusion</span>
+                            <span className="ops-status-value">
+                                {fusion
+                                    ? <span className={`pill ${fusion.startsWith('on') ? 'pill-success' : 'pill-neutral'}`}>{fusion.startsWith('on') ? 'On' : 'Off'}</span>
+                                    : '—'}
+                            </span>
+                        </li>
+                    </ul>
+                    {fusion && !fusion.startsWith('on') ? <p className="form-hint">Fusion needs 2 or more calibrated cameras.</p> : null}
+                </div>
 
-                <div>
+                <div className="zone-card">
                     <div className="zone-list-head">
-                        <span className="form-label">Points</span>
+                        <span className="zone-card-title">Points</span>
                         <span className="count-badge">{points.length} / {MIN_POINTS}+</span>
                     </div>
                     {points.length === 0 ? (
@@ -218,7 +232,7 @@ export default function FloorCalibration({ cameras = [], canEdit = false }) {
                                         value={p.y} disabled={!canEdit || busy} onChange={(e) => setCoord(i, 'y', e.target.value)}
                                     />
                                     {canEdit ? (
-                                        <button type="button" className="btn btn-ghost btn-xs" onClick={() => removePoint(i)} disabled={busy} aria-label={`Remove point ${i + 1}`}>
+                                        <button type="button" className="btn btn-ghost btn-xs btn-icon" onClick={() => removePoint(i)} disabled={busy} aria-label={`Remove point ${i + 1}`}>
                                             <X size={14} strokeWidth={1.75} />
                                         </button>
                                     ) : null}
@@ -226,23 +240,23 @@ export default function FloorCalibration({ cameras = [], canEdit = false }) {
                             ))}
                         </ol>
                     )}
-                </div>
 
-                {canEdit ? (
-                    <div className="calib-actions">
-                        <button type="button" className="btn btn-primary btn-sm" onClick={save} disabled={!complete || !dirty || !frameWh || busy}>
-                            {busy ? 'Saving…' : 'Save calibration'}
-                        </button>
-                        {dirty ? (
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={resetToSaved} disabled={busy}>Discard changes</button>
-                        ) : null}
-                        {current && !dirty ? (
-                            <button type="button" className="btn btn-ghost btn-sm" onClick={remove} disabled={busy}>
-                                <Trash2 size={14} strokeWidth={1.75} /> Remove
+                    {canEdit ? (
+                        <div className="zone-commit">
+                            <button type="button" className="btn btn-primary" onClick={save} disabled={!complete || !dirty || !frameWh || busy}>
+                                {busy ? 'Saving…' : 'Save calibration'}
                             </button>
-                        ) : null}
-                    </div>
-                ) : null}
+                            {dirty ? (
+                                <button type="button" className="btn btn-secondary" onClick={resetToSaved} disabled={busy}>Discard changes</button>
+                            ) : null}
+                            {current && !dirty ? (
+                                <button type="button" className="btn btn-ghost" onClick={remove} disabled={busy}>
+                                    <Trash2 size={14} strokeWidth={1.75} /> Remove
+                                </button>
+                            ) : null}
+                        </div>
+                    ) : null}
+                </div>
             </div>
         </div>
     );

@@ -177,6 +177,20 @@ def _group_label(group: Any) -> str:
     return str(group[0] if isinstance(group, tuple) and group else group)
 
 
+def memory_fps_scale(pct: float, avail_gb: float, scale: float, limit_pct: float, min_free_gb: float) -> float:
+    """Next processing-FPS scale under memory pressure (0.2 .. 1.0, steps of x0.7).
+
+    Throttle only when system RAM is over ``limit_pct`` AND less than ``min_free_gb`` is actually
+    available (a busy 16 GB desktop sits near 90 % with GBs free). Recover once usage is 5 points
+    under the limit or at least ``min_free_gb + 0.8`` GB is free, so the scale cannot stick at 0.2x.
+    """
+    if pct >= limit_pct and avail_gb < min_free_gb:
+        return max(0.2, scale * 0.7) if scale > 0.2 else scale
+    if scale < 1.0 and (pct < limit_pct - 5.0 or avail_gb >= min_free_gb + 0.8):
+        return min(1.0, scale / 0.7)
+    return scale
+
+
 def _cadence_slot(last_slot: float, ts: float, interval_s: float) -> float:
     """Slot to record for a run started at ``ts``: the next grid point after ``last_slot`` while the
     cadence is on time (frame jitter does not stretch the interval), else ``ts`` (no catch-up burst
@@ -1973,13 +1987,19 @@ class ProcessingPipeline:
     def _check_memory(self) -> None:
         if psutil is None:
             return
-        pct = float(psutil.virtual_memory().percent)
+        vm = psutil.virtual_memory()
+        pct = float(vm.percent)
         limit = float(settings.MEMORY_PRESSURE_PCT)
-        scale = self._mem["scale"]
-        if pct >= limit and scale > 0.2:
-            scale = max(0.2, scale * 0.7)
-        elif pct < limit - 10.0 and scale < 1.0:
-            scale = min(1.0, scale / 0.7)
+        if not settings.MEMORY_GUARD:
+            # Guard off: never lower the processing rate; only warn (at most once a minute).
+            now = time.monotonic()
+            if pct >= limit and now - self._mem.get("warned", 0.0) >= 60.0:
+                logger.warning(f"Memory {pct:.0f}% (limit {limit:.0f}%): guard is off, processing rate unchanged")
+                self._mem["warned"] = now
+            self._mem.update({"pct": pct, "scale": 1.0, "pressure": False})
+            return
+        scale = memory_fps_scale(pct, vm.available / 1e9, self._mem["scale"], limit,
+                                 float(settings.MEMORY_MIN_FREE_GB))
         if scale != self._mem["scale"]:
             logger.warning(f"Memory {pct:.0f}% (limit {limit:.0f}%): processing FPS scaled to {scale:.2f}x")
             for cs in self._cams.values():
