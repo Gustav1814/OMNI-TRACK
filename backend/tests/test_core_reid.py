@@ -330,3 +330,108 @@ def test_floor_fit_rejects_degenerate_points(pairs, msg):
     from app.routers.reid import fit_floor_homography
     with pytest.raises(ValueError, match=msg):
         fit_floor_homography(_pts(pairs), [640, 480])
+
+
+# ── reviews of live tracklets: swapped tracks, duplicate identities ──
+
+
+def _two(co, ts, va, vb, crops=True):
+    """One frame on camera 1 with track 1 showing ``va`` and track 2 showing ``vb`` (boxes apart)."""
+    tracks = [(1, [0, 0, 50, 150], 0.9, (25.0, 150.0)), (2, [200, 0, 50, 150], 0.9, (225.0, 150.0))]
+    co.observe(1, ts, tracks, {1: (0.9, noisy(va)), 2: (0.9, noisy(vb))} if crops else {})
+    return co.step(ts)
+
+
+def test_swapped_local_tracks_get_their_identities_back():
+    co = TrackCoordinator(_cfg(t_match=0.5, t_update=0.6))
+    a, b = person(21), person(22)
+    events = []
+    for k in range(5):
+        events += _two(co, 0.2 * k, a, b)
+    gids = {e["track_id"]: e["global_id"] for e in events}
+    assert len(set(gids.values())) == 2
+    # the local tracker swaps the two people: track 1 now follows b, track 2 follows a
+    events = []
+    for k in range(40):
+        events += _two(co, 2.0 + 0.2 * k, b, a)
+    switches = [e for e in events if e.get("reason") == "switch"]
+    assert {e["track_id"]: e["global_id"] for e in switches} == {1: gids[2], 2: gids[1]}
+    assert {e["previous_global_id"] for e in switches} == set(gids.values())
+    assert co.global_id(1, 1) == gids[2] and co.global_id(1, 2) == gids[1]
+    assert len(co.gallery) == 2 and co.stats["merged"] == 0
+
+
+def test_a_tracked_person_is_not_taken_by_another_box_on_the_same_camera():
+    co = TrackCoordinator(_cfg())
+    a, b = person(23), person(24)
+    for k in range(5):
+        _two(co, 0.2 * k, a, b)
+    before = (co.global_id(1, 1), co.global_id(1, 2))
+    # track 1 starts to look like b while b is still tracked, undoubted, as track 2: no move
+    for k in range(40):
+        _two(co, 2.0 + 0.2 * k, b, b)
+    assert (co.global_id(1, 1), co.global_id(1, 2)) == before
+
+
+def test_one_person_with_two_identities_is_merged_into_the_older():
+    co = TrackCoordinator(_cfg(t_match=0.5, t_update=0.6))
+    a, odd = person(25), person(26)
+    ts = _feed(co, 1, 1, a, 0.0)
+    first = co.step(ts)[0]["global_id"]
+    co.on_track_lost(1, 1, ts + 1)
+    # seen again on camera 2 from a side that does not match: second identity
+    ts = _feed(co, 2, 5, odd, 10.0)
+    second = co.step(ts)[0]["global_id"]
+    assert second != first
+    # the person turns; the same track now gathers crops that match the first identity strongly
+    events = []
+    for k in range(30):
+        t = ts + 0.5 * (k + 1)
+        co.observe(2, t, [(5, [0, 0, 50, 150], 0.95, (25.0, 150.0))], {5: (0.95, noisy(a, 0.1))})
+        events += co.step(t)
+    merged = [e for e in events if e["type"] == "reid_merged"]
+    assert len(merged) == 1 and merged[0]["global_id"] == first and merged[0]["from_global_id"] == second
+    assert co.global_id(2, 5) == first and len(co.gallery) == 1
+    assert all(v["global_id"] == first for v in co.drain_vectors())
+
+
+def test_identities_seen_side_by_side_are_never_merged():
+    co = TrackCoordinator(_cfg(t_match=0.5, t_update=0.6))
+    a = person(27)
+    twin = noisy(a, 0.3)  # looks almost the same, but stands next to a: a different person
+    events = []
+    for k in range(40):
+        events += _two(co, 0.2 * k, a, twin)
+    assert co.global_id(1, 1) != co.global_id(1, 2)
+    assert not [e for e in events if e["type"] == "reid_merged"] and len(co.gallery) == 2
+
+
+def test_identity_live_on_two_cameras_is_not_given_to_a_second_box_on_one_of_them():
+    co = TrackCoordinator(_cfg())  # no topology: cameras 1 and 2 may overlap
+    a = person(28)
+    ts = _feed(co, 1, 1, a, 0.0)
+    gid = co.step(ts)[0]["global_id"]
+    for k in range(5):  # the same person on camera 2 at the same time: same identity
+        t = ts + 0.2 * (k + 1)
+        co.observe(1, t, [(1, [0, 0, 50, 150], 0.9, (25.0, 150.0))], {})
+        co.observe(2, t, [(5, [0, 0, 50, 150], 0.9, (25.0, 150.0))], {5: (0.9, noisy(a))})
+    assert co.step(ts + 1.0)[0]["global_id"] == gid
+    # a look-alike appears on camera 1 while track 1 is still there: it cannot be the same identity
+    for k in range(5):
+        t = ts + 1.2 + 0.2 * k
+        co.observe(1, t, [(1, [0, 0, 50, 150], 0.9, (25.0, 150.0)), (9, [200, 0, 50, 150], 0.9, (225.0, 150.0))],
+                   {9: (0.9, noisy(a))})
+        co.observe(2, t, [(5, [0, 0, 50, 150], 0.9, (25.0, 150.0))], {})
+    ev = [e for e in co.step(ts + 2.2) if e.get("track_id") == 9]
+    assert ev and ev[0]["global_id"] != gid
+
+
+def test_unseen_fragment_whose_identity_moved_on_is_not_named_again():
+    co = TrackCoordinator(_cfg())
+    a = person(29)
+    ts = _feed(co, 1, 1, a, 0.0)
+    gid = co.step(ts)[0]["global_id"]
+    ts2 = _feed(co, 1, 2, a, ts + 1.0)  # track 1 unseen, track 2 takes the identity over
+    co.step(ts2)
+    assert co.step(ts2 + 0.5) == [] and co.global_id(1, 1) is None
+    assert len(co.gallery) == 1 and co.global_id(1, 2) == gid

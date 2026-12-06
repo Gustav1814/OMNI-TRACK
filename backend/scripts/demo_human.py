@@ -83,6 +83,7 @@ class Human:
         self.speed = max(0.3, speed)
         self.x, self.y = 960.0, 540.0
         self.rng = random.Random(seed)
+        self.on_move = None      # optional callable(x, y): mirror each step (e.g. the real mouse pointer)
 
     # ── timing ──────────────────────────────────────────────────────
     def pause(self, seconds: float) -> None:
@@ -114,6 +115,8 @@ class Human:
                 px += self.rng.uniform(-0.6, 0.6)
                 py += self.rng.uniform(-0.6, 0.6)
             self.page.mouse.move(px, py)
+            if self.on_move is not None:
+                self.on_move(px, py)
             self.page.wait_for_timeout(int(1000 * dur / steps / self.speed))
         self.x, self.y = x, y
 
@@ -128,13 +131,23 @@ class Human:
                 box["y"] + box["height"] * self.rng.uniform(0.42, 0.6))
 
     def hover(self, locator, dwell: float = 0.6) -> None:
-        x, y = self._center(locator)
-        self.move_to(x, y)
+        self._aim(locator)
         self.pause(dwell)
 
-    def click(self, locator, before: float = 0.18, after: float = 0.45) -> None:
+    def _aim(self, locator) -> None:
+        """Move onto the element; if the page shifted meanwhile (a banner appeared), correct the aim."""
         x, y = self._center(locator)
         self.move_to(x, y)
+        for _ in range(3):
+            box = locator.bounding_box()
+            if not box or (box["x"] + 2 <= self.x <= box["x"] + box["width"] - 2
+                           and box["y"] + 2 <= self.y <= box["y"] + box["height"] - 2):
+                return
+            x, y = self._center(locator)
+            self.move_to(x, y, duration=0.22)
+
+    def click(self, locator, before: float = 0.18, after: float = 0.45) -> None:
+        self._aim(locator)
         self.pause(before)
         self.page.mouse.down()
         self.page.wait_for_timeout(int(70 / self.speed))
@@ -151,7 +164,12 @@ class Human:
 
     # ── keyboard ────────────────────────────────────────────────────
     def type(self, locator, text: str, clear: bool = True) -> None:
-        self.click(locator, after=0.2)
+        for attempt in range(3):
+            self.click(locator, after=0.2)
+            if locator.evaluate("(el) => el === document.activeElement"):
+                break                    # the click landed in the field
+        else:
+            locator.focus()
         if clear:
             self.page.keyboard.press("Control+A")
             self.page.keyboard.press("Delete")

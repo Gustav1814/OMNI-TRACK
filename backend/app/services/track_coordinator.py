@@ -13,8 +13,19 @@ assignment:
                  (identity_j last seen on camera A at t_A,
                   tracklet_i first seen on camera B at t_B)
 
-Unmatched tracklets get a new identity. A global ID never changes during a
-local track: once assigned, the tracklet keeps it until ``track_lost``.
+Unmatched tracklets get a new identity. A tracklet normally keeps its global ID
+until ``track_lost``; two reviews (about once a second) can correct it:
+
+* Re-verification: local trackers swap two people who cross. Each live tracklet
+  keeps its ``top_k`` most recent crops; when they stop matching its identity
+  and match another identity instead, in two consecutive windows of entirely
+  new crops, the tracklet moves to that identity (``reason = "switch"``). A
+  swap moves both tracklets at once.
+* Merge: one person can get two identities (first crops too poor to match, or
+  first seen from another side). When a live tracklet's feature also matches a
+  second identity at the *update* threshold (the bar for pooling views), and
+  the two identities were never seen side by side on one camera, the newer
+  identity is merged into the older (``reid_merged`` event).
 
 Identity update: a tracklet's final feature is added to its identity as a new
 view only if ``sim >= T_update`` (> T_match), so a wrong match cannot pull the
@@ -50,7 +61,7 @@ from typing import Deque, Dict, Iterable, List, Optional, Sequence, Tuple
 import numpy as np
 from loguru import logger
 
-from app.ai.reid import EMBEDDING_DIM, IdentityGallery, l2n
+from app.ai.reid import EMBEDDING_DIM, IdentityGallery, box_iou_matrix, l2n
 
 try:
     from scipy.optimize import linear_sum_assignment
@@ -183,16 +194,25 @@ class Tracklet:
     match_reason: Optional[str] = None
     created_identity: bool = False
     superseded: bool = False  # its identity was handed to a newer tracklet after this one went unseen
+    superseded_ts: float = 0.0  # last_ts at that moment: it is matched again only if it is seen after it
     last_bbox: Optional[List[float]] = None
     floor: Deque[Tuple[float, float, float]] = field(default_factory=lambda: deque(maxlen=64))  # (ts, X, Y)
     last_confidence: float = 0.0
     together: Dict[int, int] = field(default_factory=dict)  # other track id -> frames both were confirmed
+    recent: List[Tuple[float, float, np.ndarray]] = field(default_factory=list)  # newest top_k crops (ts, score, emb)
+    suspect: bool = False                      # recent crops no longer match the assigned identity
+    vote: Optional[Tuple[str, float]] = None   # (identity the recent crops point to, ts of that window's last crop)
+    ok_since: float = 0.0                      # first crop of the last window that still matched the identity
 
     def add_crop(self, score: float, emb: np.ndarray, ts: float) -> None:
         self.n_embedded += 1
         if self.first_crop_ts is None:
             self.first_crop_ts = ts
-        self.crops.append((float(score), l2n(emb)))
+        emb = l2n(emb)
+        self.recent.append((float(ts), float(score), emb))
+        if len(self.recent) > self.top_k:
+            del self.recent[: len(self.recent) - self.top_k]
+        self.crops.append((float(score), emb))
         if len(self.crops) > self.top_k:
             self.crops.sort(key=lambda c: c[0], reverse=True)
             del self.crops[self.top_k:]
@@ -201,6 +221,12 @@ class Tracklet:
         if not self.crops:
             return None
         return l2n(np.mean(np.stack([e for _, e in self.crops]), axis=0))
+
+    def recent_feature(self) -> Optional[np.ndarray]:
+        """Mean of the newest ``top_k`` crops, once that many arrived after the assignment."""
+        if len(self.recent) < self.top_k or self.assigned_ts is None or self.recent[0][0] <= self.assigned_ts:
+            return None
+        return l2n(np.mean(np.stack([e for _, _, e in self.recent]), axis=0))
 
     @property
     def n_crops(self) -> int:
@@ -241,6 +267,12 @@ class CoordinatorConfig:
     # It never lowers t_match: the calibrated similarity gate still decides feasibility.
     handoff_bonus: float = 0.1
     refresh_every_s: float = 1.0  # embed an already-full tracklet at most this often (better crops replace worse)
+    # Reviews of live tracklets (see the module docstring). No thresholds of their own: re-verification
+    # uses the match gate, merging uses the update gate; co-visibility uses selfcal_together_frames.
+    reverify: bool = True
+    merge: bool = True
+    review_every_s: float = 1.0
+    together_max_iou: float = 0.3  # two boxes overlapping more than this may be one person detected twice
 
 
 class TrackCoordinator:
@@ -273,9 +305,15 @@ class TrackCoordinator:
 
     def _sample_negatives(self, tracklets: Sequence["Tracklet"]) -> None:
         """Add similarities of co-visible track pairs (certainly two people) to their camera's buffer."""
+        def shown_now(t: Tracklet) -> Optional[np.ndarray]:
+            # What is in the box at this moment: a local track can change person, so its newest crops count.
+            if len(t.recent) < self.cfg.min_crops:
+                return None
+            return l2n(np.mean(np.stack([e for _, _, e in t.recent]), axis=0))
+
         for tl in tracklets:
-            fa = tl.feature()
-            if fa is None or tl.n_crops < self.cfg.min_crops:
+            fa = shown_now(tl)
+            if fa is None:
                 continue
             for other_tid, n in tl.together.items():
                 if n < self.cfg.selfcal_together_frames:
@@ -284,7 +322,7 @@ class TrackCoordinator:
                 if pair in self._neg_pairs:
                     continue
                 other = self._tracklets.get((tl.camera_id, other_tid))
-                fb = other.feature() if other is not None and other.n_crops >= self.cfg.min_crops else None
+                fb = shown_now(other) if other is not None else None
                 if fb is None:
                     continue
                 if len(self._neg_pairs) > 200_000:  # bounded memory; a repeat sample is harmless
@@ -315,8 +353,12 @@ class TrackCoordinator:
         self._expected: List[Dict[str, object]] = []
         self._neg: Dict[int, Deque[float]] = {}            # camera -> similarities of co-visible track pairs
         self._neg_pairs: set[Tuple[int, int, int]] = set()  # (camera, track a, track b) already sampled
+        self._cannot: Dict[str, set[str]] = {}             # identity -> identities seen beside it on one camera
+        self._cannot_log: List[Tuple[float, int, int, str, str]] = []  # (ts, camera, track, its identity, the other)
+        self._last_review_ts = -1e18
         self._lock = threading.RLock()
-        self.stats = {"assigned_existing": 0, "created": 0, "fused": 0, "views_added": 0, "updates_rejected": 0, "handoffs": 0}
+        self.stats = {"assigned_existing": 0, "created": 0, "fused": 0, "views_added": 0, "updates_rejected": 0,
+                      "handoffs": 0, "switches": 0, "merged": 0}
 
     # ── configuration ──────────────────────────────────────────────
     def set_topology(self, links: Sequence[CameraLink]) -> None:
@@ -382,7 +424,7 @@ class TrackCoordinator:
         key = (int(camera_id), int(track_id))
         with self._lock:
             tl = self._tracklets.get(key)
-            if tl is None or tl.n_crops < self.cfg.top_k:
+            if tl is None or tl.n_crops < self.cfg.top_k or tl.suspect:
                 return True
             return ts - self._last_embed_ts.get(key, -1e9) >= self.cfg.refresh_every_s
 
@@ -397,14 +439,28 @@ class TrackCoordinator:
         cam = int(camera_id)
         with self._lock:
             H = self._calib.get(cam)
-            if self.cfg.selfcal and len(tracks) > 1:
+            if len(tracks) > 1:
                 ids = [int(t[0]) for t in tracks]
-                for tid in ids:
+                xyxy = np.array([[b[0], b[1], b[0] + b[2], b[1] + b[3]] for _, b, _, _ in tracks], np.float32)
+                apart = box_iou_matrix(xyxy, xyxy) < self.cfg.together_max_iou
+                for a, tid in enumerate(ids):
                     tl0 = self._tracklets.get((cam, tid))
-                    if tl0 is not None:
-                        for other in ids:
-                            if other != tid:
-                                tl0.together[other] = tl0.together.get(other, 0) + 1
+                    if tl0 is None:
+                        continue
+                    for b, other in enumerate(ids):
+                        if other == tid or not apart[a, b]:
+                            continue
+                        n = tl0.together[other] = tl0.together.get(other, 0) + 1
+                        if n >= self.cfg.selfcal_together_frames and tl0.global_id and not tl0.suspect:
+                            tl1 = self._tracklets.get((cam, other))
+                            if tl1 is not None and tl1.global_id and tl1.global_id != tl0.global_id and not tl1.suspect:
+                                if tl1.global_id not in self._cannot.setdefault(tl0.global_id, set()):
+                                    self._cannot_log.append((ts, cam, tid, tl0.global_id, tl1.global_id))
+                                    self._cannot_log.append((ts, cam, other, tl1.global_id, tl0.global_id))
+                                    if len(self._cannot_log) > 20_000:
+                                        del self._cannot_log[:10_000]
+                                self._cannot[tl0.global_id].add(tl1.global_id)
+                                self._cannot.setdefault(tl1.global_id, set()).add(tl0.global_id)
             for tid, bbox, conf, foot in tracks:
                 key = (cam, int(tid))
                 tl = self._tracklets.get(key)
@@ -446,6 +502,8 @@ class TrackCoordinator:
     def _ready(self, tl: Tracklet, ts: float, force: bool = False) -> bool:
         if tl.global_id is not None or tl.n_crops == 0:
             return False
+        if tl.superseded and tl.last_ts <= tl.superseded_ts:
+            return False  # an unseen fragment whose identity moved on: nothing to name until it reappears
         if tl.n_crops >= self.cfg.top_k:
             return True
         first = tl.first_crop_ts if tl.first_crop_ts is not None else ts
@@ -455,6 +513,25 @@ class TrackCoordinator:
 
     def _active_gids(self) -> Dict[str, Tracklet]:
         return {tl.global_id: tl for tl in self._tracklets.values() if tl.global_id}
+
+    def _owners(self) -> Dict[str, List[Tracklet]]:
+        """Every live tracklet of each identity (overlapping cameras: one per camera)."""
+        out: Dict[str, List[Tracklet]] = {}
+        for tl in self._tracklets.values():
+            if tl.global_id:
+                out.setdefault(tl.global_id, []).append(tl)
+        return out
+
+    def _visible_conflict(self, owners: Sequence[Tracklet], tl: Tracklet, since: float) -> Optional[bool]:
+        """Can ``tl`` be the person these tracklets show? None = none of them is visible since ``since``.
+
+        Visible on the same camera -> False (two boxes, two people). Visible on other cameras only ->
+        True if every such camera may overlap ``tl``'s.
+        """
+        seen = [o for o in owners if o is not tl and o.last_ts >= since]
+        if not seen:
+            return None
+        return all(o.camera_id != tl.camera_id and self.topology.overlapping(o.camera_id, tl.camera_id) for o in seen)
 
     def _fusion_partner(self, tl: Tracklet, active: Dict[str, Tracklet], feat: np.ndarray) -> Optional[Tuple[str, float]]:
         """An assigned track on another calibrated camera that has stood where ``tl`` stands for ``fusion_min_s``."""
@@ -493,6 +570,9 @@ class TrackCoordinator:
         forced = set(force_keys)
         events: List[Dict[str, object]] = []
         with self._lock:
+            if (self.cfg.reverify or self.cfg.merge) and ts - self._last_review_ts >= self.cfg.review_every_s:
+                self._last_review_ts = ts
+                events += self._review(ts)
             pending = [tl for key, tl in self._tracklets.items() if self._ready(tl, ts, force=key in forced)]
             if self.cfg.selfcal and pending:
                 self._sample_negatives(pending)
@@ -518,29 +598,22 @@ class TrackCoordinator:
             #    An identity whose live tracklet went unseen before this tracklet appeared is a
             #    candidate too: that is a local track fragment (occlusion, ByteTrack re-init).
             feats = np.stack([tl.feature() for tl in rest])
-            newest = max(tl.first_ts for tl in rest)
-            cand: List[str] = []
-            for ident in self.gallery.identities():
-                owner = active.get(ident.global_id)
-                if owner is None or owner.last_ts < newest or any(
-                    self.topology.overlapping(owner.camera_id, tl.camera_id) for tl in rest
-                ):
-                    cand.append(ident.global_id)
+            owners = self._owners()
+            cand: List[str] = [ident.global_id for ident in self.gallery.identities()]
             cost = np.full((len(rest), max(1, len(cand))), INFEASIBLE, np.float64)
             sims = np.full(cost.shape, -1.0, np.float32)
             if cand:
                 sims = self.gallery.similarity_matrix(feats, cand)
                 for j, gid in enumerate(cand):
                     ident = self.gallery.get(gid)
-                    owner = active.get(gid)
                     for i, tl in enumerate(rest):
                         if sims[i, j] < self.match_threshold(ident, tl.camera_id):
                             continue
-                        if owner is not None and owner.last_ts >= tl.first_ts:
-                            # Simultaneously visible: only on a declared overlapping pair, never same camera.
-                            if owner.camera_id == tl.camera_id or not self.topology.overlapping(owner.camera_id, tl.camera_id):
-                                continue
-                        else:
+                        # Simultaneously visible: only on cameras that may overlap, never on the same camera.
+                        visible = self._visible_conflict(owners.get(gid, ()), tl, tl.first_ts)
+                        if visible is False:
+                            continue
+                        if visible is None:
                             dt = tl.first_ts - ident.last_seen
                             if not self.topology.allowed(ident.last_camera_id, tl.camera_id, dt):
                                 continue
@@ -556,9 +629,10 @@ class TrackCoordinator:
             for i, tl in enumerate(rest):
                 if i in matched:
                     gid, sim = matched[i]
-                    owner = active.get(gid)
-                    if owner is not None and owner.last_ts < tl.first_ts:
-                        owner.global_id, owner.superseded = None, True
+                    for owner in owners.get(gid, ()):
+                        if owner.camera_id == tl.camera_id and owner.last_ts < tl.first_ts:
+                            owner.global_id, owner.superseded = None, True  # local track fragment
+                            owner.superseded_ts = owner.last_ts
                     handoff = self._is_expected(gid, tl.camera_id, tl.first_ts)
                     events.append(self._assign(tl, gid, sim, ts, "handoff" if handoff else "match"))
                     self.stats["assigned_existing"] += 1
@@ -572,6 +646,199 @@ class TrackCoordinator:
                     events.append(self._assign(tl, ident.global_id, None, ts, "new"))
                     self.stats["created"] += 1
         return events
+
+    # ── reviews of live tracklets ──────────────────────────────────
+    def _review(self, ts: float) -> List[Dict[str, object]]:
+        events: List[Dict[str, object]] = []
+        if self.cfg.reverify:
+            events += self._reverify(ts)
+        if self.cfg.merge:
+            for tl in [t for t in self._tracklets.values() if t.global_id and not t.suspect and t.n_crops >= self.cfg.top_k]:
+                if tl.global_id:  # an earlier merge in this loop may have relabelled it
+                    events += self._try_merge(tl, ts)
+        return events
+
+    def _reverify(self, ts: float) -> List[Dict[str, object]]:
+        """Move tracklets whose recent crops show another known person (local tracker swapped two people).
+
+        A tracklet is doubted when its recent crops are no match for its identity (below the match gate),
+        or are a strong match (update gate) for another identity while only an ordinary match for its own.
+        """
+        live = [(tl, tl.recent_feature()) for tl in self._tracklets.values() if tl.global_id]
+        live = [(tl, r) for tl, r in live if r is not None and self.gallery.get(tl.global_id) is not None]
+        if not live or linear_sum_assignment is None:
+            return []
+        gids = [i.global_id for i in self.gallery.identities()]
+        col = {g: j for j, g in enumerate(gids)}
+        sims_all = self.gallery.similarity_matrix(np.stack([r for _, r in live]), gids)
+        suspects: List[Tuple[Tracklet, np.ndarray, float, bool]] = []  # (tracklet, sims row, s_cur, weak)
+        for (tl, _), row in zip(live, sims_all):
+            own = self.gallery.get(tl.global_id)
+            s_cur = float(row[col[tl.global_id]])
+            weak = s_cur < self.match_threshold(own, tl.camera_id)
+            rival = s_cur < self._merge_gate(own, tl.camera_id) and any(
+                g != tl.global_id and row[j] > s_cur and row[j] >= self._merge_gate(self.gallery.get(g), tl.camera_id)
+                for j, g in enumerate(gids))
+            tl.suspect = weak or rival
+            if tl.suspect:
+                suspects.append((tl, row, s_cur, weak))
+            else:
+                tl.vote = None
+                tl.ok_since = tl.recent[0][0]
+        if not suspects:
+            return []
+        owners = self._owners()
+        doubted = {id(tl) for tl, _, _, _ in suspects}
+        sims = np.stack([row for _, row, _, _ in suspects])
+        cost = np.full(sims.shape, INFEASIBLE, np.float64)
+        for i, (tl, _, s_cur, weak) in enumerate(suspects):
+            cost[i, col[tl.global_id]] = 1.0 - s_cur  # staying is always possible
+            for j, gid in enumerate(gids):
+                if gid == tl.global_id or sims[i, j] <= s_cur:
+                    continue
+                ident = self.gallery.get(gid)
+                need = self.match_threshold(ident, tl.camera_id) if weak else self._merge_gate(ident, tl.camera_id)
+                if sims[i, j] < need:
+                    continue
+                # A person tracked on this camera by an undoubted tracklet is not the one in this box.
+                others = [o for o in owners.get(gid, ()) if not (o.camera_id == tl.camera_id and id(o) in doubted)]
+                visible = self._visible_conflict(others, tl, tl.recent[0][0])
+                if visible is False:
+                    continue
+                if visible is None and not owners.get(gid) and not self.topology.allowed(
+                        ident.last_camera_id, tl.camera_id, max(0.0, ts - ident.last_seen)):
+                    continue
+                cost[i, j] = 1.0 - float(sims[i, j])
+        rows, cols = linear_sum_assignment(cost)
+        moves: Dict[int, Tuple[Tracklet, str, float]] = {}
+        for i, j in zip(rows, cols):
+            tl = suspects[int(i)][0]
+            target = gids[int(j)]
+            window_end = tl.recent[-1][0]
+            if cost[i, j] >= INFEASIBLE or target == tl.global_id:
+                tl.vote = None
+                continue
+            # Same verdict from two windows that share no crop.
+            if tl.vote is not None and tl.vote[0] == target and tl.recent[0][0] > tl.vote[1]:
+                moves[id(tl)] = (tl, target, float(sims[i, j]))
+            elif tl.vote is None or tl.vote[0] != target:
+                tl.vote = (target, window_end)
+        # A target tracked on the same camera must be leaving its tracklet in this same round.
+        changed = True
+        while changed:
+            changed = False
+            for key, (tl, target, _) in list(moves.items()):
+                if any(o.camera_id == tl.camera_id and o is not tl and id(o) not in moves for o in owners.get(target, ())):
+                    del moves[key]
+                    changed = True
+        events = []
+        for tl, target, sim in moves.values():
+            previous = tl.global_id
+            self._forget_links(tl, previous)
+            tl.crops = [(score, emb) for _, score, emb in tl.recent]  # only crops of the person it shows now
+            for other in self._tracklets.values():
+                if other.camera_id == tl.camera_id:
+                    other.together.pop(tl.track_id, None)
+            tl.together.clear()
+            tl.suspect, tl.vote, tl.created_identity = False, None, False
+            ev = self._assign(tl, target, sim, ts, "switch")
+            ev["previous_global_id"] = previous
+            events.append(ev)
+            self.stats["switches"] += 1
+        return events
+
+    def _forget_links(self, tl: Tracklet, gid: str) -> None:
+        """Drop the side-by-side records ``tl`` made for ``gid`` after it was last verified: by then it showed someone else."""
+        keep = []
+        for ts, cam, tid, g1, g2 in self._cannot_log:
+            if cam == tl.camera_id and tid == tl.track_id and g1 == gid and ts >= tl.ok_since:
+                self._cannot.get(g1, set()).discard(g2)
+                self._cannot.get(g2, set()).discard(g1)
+            else:
+                keep.append((ts, cam, tid, g1, g2))
+        self._cannot_log = keep
+
+    def _merge_gate(self, ident, camera_id: int) -> float:
+        """Pooling two identities' views needs the same bar as adding a view (t_update), never less than the match gate."""
+        return max(self.cfg.t_update, self.match_threshold(ident, camera_id))
+
+    def _try_merge(self, tl: Tracklet, ts: float) -> List[Dict[str, object]]:
+        """Merge ``tl``'s identity with another identity its feature also matches (one person, two IDs)."""
+        gid = tl.global_id
+        mine = self.gallery.get(gid)
+        feat = tl.feature()
+        if mine is None or feat is None:
+            return []
+        blocked = self._cannot.get(gid, ())
+        owners = self._owners()
+        mine_live = owners.get(gid, [])
+        best: Optional[Tuple[str, float]] = None
+        for ident in self.gallery.identities():
+            other = ident.global_id
+            if other == gid or other in blocked or not ident.views:
+                continue
+            theirs_live = owners.get(other, [])
+            if theirs_live:
+                # Both tracked right now: one person only if no camera shows both and the cameras may overlap.
+                if any(a.camera_id == b.camera_id or not self.topology.overlapping(a.camera_id, b.camera_id)
+                       for a in mine_live for b in theirs_live):
+                    continue
+            else:
+                dt = tl.first_ts - ident.last_seen
+                if dt < 0:  # seen while this tracklet was already alive
+                    if ident.last_camera_id is None or not self.topology.overlapping(ident.last_camera_id, tl.camera_id):
+                        continue
+                elif not self.topology.allowed(ident.last_camera_id, tl.camera_id, dt):
+                    continue
+            sim = ident.similarity(feat)
+            if sim >= self._merge_gate(ident, tl.camera_id) and (best is None or sim > best[1]):
+                best = (other, sim)
+        if best is None:
+            return []
+        other, sim = best
+        theirs = self.gallery.get(other)
+        keep, drop = (mine, theirs) if mine.first_seen <= theirs.first_seen else (theirs, mine)
+        return [self._merge(keep, drop, tl, sim, ts)]
+
+    def _merge(self, keep, drop, tl: Tracklet, sim: float, ts: float) -> Dict[str, object]:
+        for v in drop.views:
+            keep.add_view(v, self.gallery.max_views)
+        keep.first_seen = min(keep.first_seen, drop.first_seen)
+        for c in drop.cameras:
+            if c not in keep.cameras:
+                keep.cameras.append(c)
+        if drop.last_seen > keep.last_seen:
+            keep.last_seen, keep.last_camera_id, keep.last_bbox = drop.last_seen, drop.last_camera_id, drop.last_bbox
+        keep.n_updates += drop.n_updates + 1
+        a, b = keep.global_id, drop.global_id
+        links = (self._cannot.pop(b, set()) | self._cannot.get(a, set())) - {a, b}
+        if links:
+            self._cannot[a] = links
+        for g, s in self._cannot.items():
+            if b in s:
+                s.discard(b)
+                if g != a:
+                    s.add(a)
+        self._cannot_log = [(t, c, k, a if g1 == b else g1, a if g2 == b else g2) for t, c, k, g1, g2 in self._cannot_log]
+        moved = []
+        for other in self._tracklets.values():
+            if other.global_id == b:
+                other.global_id = a
+                moved.append({"camera_id": other.camera_id, "track_id": other.track_id})
+        for e in self._expected:
+            if e["global_id"] == b:
+                e["global_id"] = a
+        for v in self._pending_vectors:
+            if v["global_id"] == b:
+                v["global_id"] = a
+        self.gallery.remove(b)
+        self._dirty_identities.discard(b)
+        self._dirty_identities.add(a)
+        self.stats["merged"] += 1
+        return {
+            "type": "reid_merged", "global_id": a, "from_global_id": b, "camera_id": tl.camera_id,
+            "track_id": tl.track_id, "similarity": round(float(sim), 4), "tracks": moved, "ts": ts,
+        }
 
     def _is_expected(self, gid: str, camera_id: int, ts: float) -> bool:
         return any(
@@ -623,13 +890,15 @@ class TrackCoordinator:
                 events += self.step(ts, force_keys=[key])
             if self.cfg.selfcal:
                 self._sample_negatives([tl])  # co-visibility counts are complete now
+            if self.cfg.merge and tl.global_id and not tl.suspect and tl.n_crops >= self.cfg.top_k:
+                events += self._try_merge(tl, ts)
             tl = self._tracklets.pop(key)
             self._last_embed_ts.pop(key, None)
             gid = tl.global_id
             ident = self.gallery.get(gid) if gid else None
             if ident is not None:
                 feat = tl.feature()
-                if feat is not None and not (tl.created_identity and tl.n_crops <= 1):
+                if feat is not None and not (tl.created_identity and tl.n_crops <= 1) and not tl.suspect:
                     sim = ident.similarity(feat)
                     if sim >= self.cfg.t_update:
                         if ident.add_view(feat, self.gallery.max_views):

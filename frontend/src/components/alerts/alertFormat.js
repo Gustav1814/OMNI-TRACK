@@ -120,7 +120,7 @@ export const SOURCE_LABEL = {
     humanless: 'Smart store',
 };
 
-export const sourceLabel = (s) => SOURCE_LABEL[s] || titleCase(s);
+export const sourceLabel = (s) => (s === 'reid_person' ? 'Person clip' : SOURCE_LABEL[s] || titleCase(s));
 
 export function titleCase(value) {
     if (value == null || value === '') return DASH;

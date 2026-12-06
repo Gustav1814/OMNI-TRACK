@@ -96,7 +96,8 @@ async def _get_item(db: AsyncSession, item_id: int) -> EvidenceItem:
 @router.get("")
 async def list_evidence(
     camera_id: Optional[int] = None,
-    source: Optional[Literal["zone_event", "fire_incident", "humanless"]] = None,
+    source: Optional[Literal["zone_event", "fire_incident", "humanless", "reid_person"]] = None,
+    person: Optional[str] = Query(None, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
     source_id: Optional[int] = None,
     kind: Optional[Literal["snapshot", "clip"]] = None,
     limit: int = Query(50, ge=1, le=500),
@@ -113,6 +114,10 @@ async def list_evidence(
         conds.append(EvidenceItem.source_id == source_id)
     if kind:
         conds.append(EvidenceItem.kind == kind)
+    if person:
+        # person clips are keyed "<global id>:<camera id>"
+        conds.append(EvidenceItem.source == "reid_person")
+        conds.append(EvidenceItem.event_uid.like(f"{person}:%"))
     total = int((await db.execute(select(func.count()).select_from(EvidenceItem).where(*conds))).scalar_one())
     rows = (
         await db.execute(

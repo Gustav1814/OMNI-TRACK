@@ -8,6 +8,8 @@ Local playback (FYP / no live cameras):
   - Or pass a full path to a .mp4/.avi file and stream_type="file".
 """
 
+import asyncio
+import logging
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -21,6 +23,7 @@ from app.config import settings
 from app.services import model_selection as model_select
 
 router = APIRouter(prefix="/api/detection", tags=["Detection"])
+logger = logging.getLogger(__name__)
 
 FOOTAGE_DIR = Path(settings.FOOTAGE_DIR)
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mkv", ".webm", ".mov"}
@@ -60,6 +63,38 @@ def _resolve_source(source: str, stream_type: str) -> Tuple[str, str]:
     if safe.isdigit():
         return safe, "webcam"
     return safe, "file"
+
+
+def _probe_frame_size(path: str) -> Optional[Tuple[int, int]]:
+    """Real frame size of a video file (None when it cannot be read)."""
+    import cv2
+
+    cap = cv2.VideoCapture(path)
+    try:
+        w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    finally:
+        cap.release()
+    return (w, h) if w > 0 and h > 0 else None
+
+
+async def _register_camera(camera_id: int, source: str, stream_type: str, zone: str, fps: float) -> None:
+    """Register the camera row as soon as its feed is added, so zones can be drawn on it at once
+    (the persistence loop only registers it with its first results, seconds later), and store the
+    clip's real frame size instead of the table default."""
+    from app.database import AsyncSessionLocal
+    from app.services.crud import CameraService
+
+    try:
+        size = await asyncio.to_thread(_probe_frame_size, source) if stream_type == "file" else None
+        async with AsyncSessionLocal() as db:
+            camera = await CameraService.ensure_pipeline_camera(
+                db, camera_id=int(camera_id), source=source, zone=zone, fps=float(fps),
+            )
+            if size:
+                camera.resolution_w, camera.resolution_h = size
+            await db.commit()
+    except Exception as exc:  # the persistence loop registers it later; never fail the feed start
+        logger.warning(f"Camera {camera_id} was not registered at feed start: {exc}")
 
 
 def get_pipeline(request: Request):
@@ -138,6 +173,7 @@ async def start_detection(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    await _register_camera(camera_id, source, stream_type, zone, fps)
     if pipeline.state.value != "running":
         await pipeline.start()
     status = pipeline.get_status()

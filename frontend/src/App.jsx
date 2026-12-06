@@ -21,7 +21,6 @@ const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const DetectionPage = lazy(() => import('./pages/DetectionPage'));
 const ReIDPage = lazy(() => import('./pages/ReIDPage'));
-const SynopsisPage = lazy(() => import('./pages/SynopsisPage'));
 const ShelfPage = lazy(() => import('./pages/ShelfPage'));
 const FirePage = lazy(() => import('./pages/FirePage'));
 const CrowdPage = lazy(() => import('./pages/CrowdPage'));
@@ -84,8 +83,9 @@ function TopBar({ onMenu }) {
     const healthStatus = health?.status;
     const healthDot = !healthStatus ? '' : healthStatus === 'healthy' ? 'is-ok' : healthStatus === 'degraded' ? 'is-warn' : 'is-bad';
     const wsCount = health?.components?.websocket?.active_connections;
-    const running = pipeline?.state === 'running';
     const hasFeeds = Number(pipeline?.cameras?.total || 0) > 0;
+    // A session with no feed left analyses nothing: show it as idle, not live.
+    const running = pipeline?.state === 'running' && hasFeeds;
     const sessionLabel = running ? 'Stop session' : 'Start session';
 
     return (
@@ -178,7 +178,6 @@ function ProtectedLayout() {
                                     <Route path="/" element={<DashboardPage />} />
                                     <Route path="/detection" element={<DetectionPage />} />
                                     <Route path="/reid" element={<ReIDPage />} />
-                                    <Route path="/synopsis" element={<SynopsisPage />} />
                                     <Route path="/setup/*" element={<SetupPage />} />
                                     {HUBS.map((h) => (
                                         <React.Fragment key={h.path}>

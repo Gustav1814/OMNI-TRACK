@@ -109,6 +109,18 @@ export default function AlertsPage({ embedded = false }) {
         return () => clearInterval(id);
     }, [load]);
 
+    // Evidence is saved a few seconds after its alert (the clip waits for the seconds that follow it):
+    // while a recent row has none yet, look again every 2 s so its thumbnail appears by itself.
+    const awaitingEvidence = useMemo(() => (data?.items || []).some((a) => {
+        const age = Date.now() - new Date(a.ts || a.created_at || a.started_at || 0).getTime();
+        return !(Array.isArray(a.evidence) && a.evidence.length) && age >= 0 && age < 60000;
+    }), [data]);
+    useEffect(() => {
+        if (!awaitingEvidence) return undefined;
+        const id = setInterval(() => load({ quiet: true }), 2000);
+        return () => clearInterval(id);
+    }, [awaitingEvidence, load]);
+
     // Push: the live channel announces alert / fire events; refresh soon after.
     const wsTimer = useRef(null);
     const loadRef = useRef(load);

@@ -413,6 +413,15 @@ async def start_pipeline(current_user: User = Depends(require_role(UserRole.ADMI
     }
 
 
+@app.post("/api/pipeline/warmup", tags=["Pipeline"])
+async def warm_up_pipeline(current_user: User = Depends(require_role(UserRole.ADMIN))):
+    """Load the detection and Re-ID models now, so the first feed starts without the load delay."""
+    t0 = time.perf_counter()
+    ready = await pipeline.warm_up()
+    return {"ready": bool(ready), "seconds": round(time.perf_counter() - t0, 1),
+            "model_errors": dict(getattr(pipeline, "_model_errors", {}) or {})}
+
+
 @app.post("/api/pipeline/stop", tags=["Pipeline"])
 async def stop_pipeline(current_user: User = Depends(require_role(UserRole.ADMIN))):
     """Stop the processing pipeline."""

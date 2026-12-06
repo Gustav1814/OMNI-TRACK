@@ -73,7 +73,7 @@ test, the odd-indexed CAVIAR half and every store clip were never used for train
 | Held-out test | Old `fire-smoke.pt` | New `fire-smoke-omnitrack.pt` |
 | --- | --- | --- |
 | D-Fire precision / recall / FPR @ 0.5 | 0.804 / 0.277 / 0.078 | **0.920 / 0.600 / 0.060** |
-| D-Fire AP@0.5 fire / smoke | 0.27 / 0.11 | **0.61 / 0.55** |
+| D-Fire AP@0.5 fire / smoke | 0.27 / 0.10 | **0.61 / 0.55** |
 | CAVIAR eval half, app alarm rule | 8.3 false alarms / h | **0 / h** |
 | Store: shelf-aisle clip (packaging) | 1 false alarm | **0** |
 | Store: fire clip | alarm at 23.5 s | alarm at **11.5 s** |

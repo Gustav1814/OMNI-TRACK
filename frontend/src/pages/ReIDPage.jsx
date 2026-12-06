@@ -11,7 +11,8 @@ import {
     Search, ArrowRight, Trash2, Plus, ScanSearch, Users, Eye, Route, Clock3, ShieldCheck,
     Network, ArrowLeftRight, Footprints,
 } from 'lucide-react';
-import api, { camerasAPI, reidAPI } from '../services/api';
+import api, { camerasAPI, evidenceAPI, reidAPI } from '../services/api';
+import { ClipVideo } from '../components/alerts/EvidenceMedia';
 import useLivePoll from '../hooks/useLivePoll';
 import useWebSocket from '../hooks/useWebSocket';
 import { Gauge } from '../components/ui';
@@ -64,6 +65,34 @@ function Empty({ title, children }) {
  * Journey across cameras: one lane per camera, a bar per leg placed on a shared time axis.
  * Legs still in view are lit; everything else stays quiet grey.
  */
+/** Short clips of one person, one per camera they were seen on (recorded when the ID was assigned there). */
+function PersonClips({ gid, camName }) {
+    const { data } = useLivePoll(() => evidenceAPI.list({ person: gid, kind: 'clip', limit: 12 }), { intervalMs: 4000 });
+    const clips = [...(data?.items || [])].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+    return (
+        <section className="ops-clips" aria-label="Clips of this person">
+            <h3 className="ops-similar-title">On video</h3>
+            {clips.length === 0 ? (
+                <p className="ops-muted ops-note">
+                    {data ? 'No clip of this person yet. A clip is saved a few seconds after a camera assigns the ID.' : 'Looking for clips'}
+                </p>
+            ) : (
+                <div className="ops-clip-grid">
+                    {clips.map((c) => (
+                        <figure key={c.id} className="ops-clip">
+                            <div className="ops-clip-media"><ClipVideo id={c.id} loop /></div>
+                            <figcaption>
+                                <strong>{camName(c.camera_id)}</strong>
+                                <span>{c.created_at ? new Date(c.created_at).toLocaleTimeString() : ''}</span>
+                            </figcaption>
+                        </figure>
+                    ))}
+                </div>
+            )}
+        </section>
+    );
+}
+
 function JourneyTimeline({ legs, camName }) {
     const rows = legs
         .map((leg, i) => {
@@ -156,7 +185,14 @@ export default function ReIDPage() {
     const [matches, setMatches] = useState([]);
     useWebSocket('/ws/live', {
         onType: {
-            reid_match: (d) => setMatches((prev) => [{ ...d, ts: Date.now() }, ...prev].slice(0, 40)),
+            // The same handover can arrive twice (once per channel); keep one row per person and camera pair.
+            reid_match: (d) => setMatches((prev) => {
+                const same = (m) => m.global_id === d.global_id && m.current_camera === d.current_camera
+                    && m.previous_camera === d.previous_camera;
+                const now = Date.now();
+                if (prev.some((m) => same(m) && now - m.ts < 5000)) return prev;
+                return [{ ...d, ts: now }, ...prev].slice(0, 40);
+            }),
         },
     });
 
@@ -350,6 +386,8 @@ export default function ReIDPage() {
                                         </ol>
                                     </>
                                 )}
+
+                                <PersonClips key={journey.global_id} gid={journey.global_id} camName={camName} />
 
                                 {simError && <div className="alert-banner danger">{simError}</div>}
                                 {similar ? (

@@ -51,7 +51,10 @@ function formatEventMessage(type, data = {}) {
         case 'vibe_update':
             return `Store atmosphere shifted to ${data.label || 'a new mood'} (${Math.round(data.overall_score || 0)}/100).`;
         case 'detection_update':
-            return `${data.count ?? data.person_count ?? 'Several'} shoppers visible in ${data.zone || 'the sales floor'}.`;
+            {
+            const n = data.count ?? data.person_count;
+            return `${n ?? 'Several'} ${Number(n) === 1 ? 'shopper' : 'shoppers'} visible in ${data.zone || 'the sales floor'}.`;
+        }
         default:
             return 'New activity recorded.';
     }
@@ -64,7 +67,7 @@ function eventLabel(type) {
         case 'crowd_alert': return 'Traffic';
         case 'crowd_level': return 'Crowd';
         case 'line_cross': return 'Footfall';
-        case 'zone_visit': return 'Shelf';
+        case 'zone_visit': return 'Dwell';
         case 'queue_wait': return 'Queue';
         case 'service': return 'Checkout';
         case 'queue_abandon': return 'Queue';
@@ -126,6 +129,22 @@ function Readout({ icon: Icon, label, value, unit, sub, to, linkLabel, tone }) {
     return to
         ? <Link to={to} className="panel ops-readout" aria-label={`${label}: ${linkLabel}`}>{body}</Link>
         : <div className="panel ops-readout">{body}</div>;
+}
+
+/** One measured figure in the "In store now" panel: label, value (or "—") and an optional status line. */
+function KV({ label, value, unit, note, led, to }) {
+    const has = value !== null && value !== undefined && Number.isFinite(Number(value));
+    const body = (
+        <>
+            <dt>{label}</dt>
+            <dd className={has ? '' : 'is-empty'}>
+                {has ? Math.round(Number(value)).toLocaleString() : '—'}
+                {has && unit ? <small>{unit}</small> : null}
+            </dd>
+            {note ? <span className="ops-kv-note">{led ? <i className={`live-dot ${led}`} aria-hidden /> : null}{note}</span> : null}
+        </>
+    );
+    return to ? <Link to={to} className="ops-kv-row">{body}</Link> : <div className="ops-kv-row">{body}</div>;
 }
 
 function Empty({ title, children, action }) {
@@ -193,7 +212,13 @@ export default function DashboardPage() {
 
     useWebSocket('/ws/live', {
         onEvent: (evt) => {
-            setEvents((prev) => [evt, ...prev].slice(0, 30));
+            // Periodic status messages repeat while nothing changes; keep only the first of an identical run.
+            setEvents((prev) => {
+                const last = prev.find((p) => p.type === evt.type);
+                if (last && ['vibe_update', 'detection_update'].includes(evt.type)
+                    && formatEventMessage(last.type, last.data) === formatEventMessage(evt.type, evt.data)) return prev;
+                return [evt, ...prev].slice(0, 30);
+            });
             if (evt.type === 'fire_alert') {
                 setActiveFire(evt.data);
                 toast({
@@ -406,67 +431,86 @@ export default function DashboardPage() {
                     ) : null}
                 </div>
 
-                {/* Instruments: every value is measured; unmeasured ones show "—" with the reason. */}
-                <div className="ops-readouts" aria-label="Key figures">
-                    <div className="ops-gauges">
-                        <div className="panel ops-gauge-panel">
-                            <Gauge
-                                label="Occupancy"
-                                value={loading ? null : occupancy}
-                                max={numOrNull(overview?.occupancy_capacity)}
-                                sub={occupancy == null ? 'Needs a crowd zone' : overview?.occupancy_capacity ? 'People in crowd zones' : 'Set a zone capacity for the dial'}
-                            />
+                {/* Every value is measured; an unmeasured one shows "—" with the reason. */}
+                <div className="ops-side" aria-label="Key figures">
+                    <div className="panel ops-now">
+                        <div>
+                            <div className="ops-now-label">In store now</div>
+                            <div className={`ops-now-value${!loading && occupancy != null ? '' : ' is-empty'}`}>
+                                {!loading && occupancy != null ? occupancy.toLocaleString() : '—'}
+                                {!loading && occupancy != null && numOrNull(overview?.occupancy_capacity) ? <small>/ {Number(overview.occupancy_capacity).toLocaleString()}</small> : null}
+                            </div>
+                            <div className="ops-now-sub">
+                                {occupancy == null ? 'Needs a crowd zone on a running camera' : `People in crowd zones, ${activeCount} camera${activeCount === 1 ? '' : 's'} live`}
+                            </div>
                         </div>
-                        <div className="panel ops-gauge-panel">
-                            <Gauge
+                        <dl className="ops-kv">
+                            <KV
+                                label={footfallIsEntries ? 'Entries today' : 'Visitors today'}
+                                value={loading ? null : footfall}
+                                note={footfall == null
+                                    ? 'Needs an entry line or zone'
+                                    : `Peak ${overview?.peak_hour_today != null ? hh(overview.peak_hour_today) : 'not yet'}${medianVisit != null ? `, visit ${fmtSecs(medianVisit)}` : ''}`}
+                                to="/floor/rush-hours"
+                            />
+                            <KV
+                                label="Median queue wait"
+                                value={loading ? null : avgWait}
+                                unit="s"
+                                note={avgWait == null ? 'No checkout zone data' : 'Checkout, today'}
+                                to="/floor/queues"
+                            />
+                            <KV
                                 label="Atmosphere"
                                 value={loading ? null : vibeScore}
-                                max={100}
-                                sub={vibeLabel || 'No reading yet'}
+                                unit="/100"
+                                note={vibeLabel || 'No reading yet'}
+                                led={hasVibe ? 'is-ok' : ''}
                             />
+                            <KV
+                                label="Detections today"
+                                value={loading ? null : numOrNull(overview?.detections_today)}
+                                to="/detection"
+                            />
+                            <KV
+                                label="Fire incidents today"
+                                value={loading ? null : numOrNull(overview?.fire_incidents_today)}
+                                note={overview?.active_fire ? 'Active now' : null}
+                                led={overview?.active_fire ? 'is-bad' : ''}
+                                to="/incidents/fire"
+                            />
+                        </dl>
+                    </div>
+                    <div className="panel">
+                        <div className="panel-body ops-col">
+                            <div className="panel-head">
+                                <div>
+                                    <h2 className="panel-title">{footfallIsEntries ? 'Entries' : 'Visitors'} by hour</h2>
+                                    <div className="panel-sub">Today, store time. Busiest hour highlighted.</div>
+                                </div>
+                                <CornerLink to="/floor/rush-hours" label="Open rush hours" />
+                            </div>
+                            <div className="ops-tape-area">
+                                {hasHourly ? (
+                                    <HourBars
+                                        hours={hourly}
+                                        valueKey={footKey}
+                                        nowHour={nowHour}
+                                        label={`${footfallIsEntries ? 'Entries' : 'Visitors'} by hour today`}
+                                    />
+                                ) : (
+                                    <Empty title={loading ? 'Loading today' : 'No footfall measured today'}>
+                                        {loading ? 'Reading the overview.' : 'Hours fill in once a camera has been analysed today.'}
+                                    </Empty>
+                                )}
+                            </div>
                         </div>
                     </div>
-                    <Readout
-                        icon={Users}
-                        label={footfallIsEntries ? 'Entries today' : 'Visitors today'}
-                        value={loading ? null : footfall}
-                        sub={footfall == null
-                            ? 'Needs an entry line or zone'
-                            : `Peak ${overview?.peak_hour_today != null ? hh(overview.peak_hour_today) : 'not yet'}${medianVisit != null ? ` · visit ${fmtSecs(medianVisit)}` : ''}`}
-                        to="/floor/rush-hours"
-                        linkLabel="open rush hours"
-                    />
-                    <Readout
-                        icon={Timer}
-                        label="Median queue wait"
-                        value={loading ? null : avgWait}
-                        unit="s"
-                        sub={avgWait == null ? 'No checkout zone data' : 'Checkout, today'}
-                        to="/floor/queues"
-                        linkLabel="open queues"
-                    />
-                    <Readout
-                        icon={ScanLine}
-                        label="Detections today"
-                        value={loading ? null : numOrNull(overview?.detections_today)}
-                        sub="People, all cameras"
-                        to="/detection"
-                        linkLabel="open live feeds"
-                    />
-                    <Readout
-                        icon={Flame}
-                        label="Fire incidents"
-                        value={loading ? null : numOrNull(overview?.fire_incidents_today)}
-                        sub={overview?.active_fire ? 'Active now' : 'Today'}
-                        tone={overview?.active_fire ? 'danger' : undefined}
-                        to="/incidents/fire"
-                        linkLabel="open fire and smoke"
-                    />
                 </div>
             </section>
 
-            {/* Row 2: how shoppers move between cameras, and when they came */}
-            <section className="ops-split ops-split--even" aria-label="Flow and traffic">
+            {/* Row 2: how shoppers move, the atmosphere over time, and the live event feed */}
+            <section className="ops-trio" aria-label="Flow, atmosphere and activity">
                 <div className="panel">
                     <div className="panel-body ops-col">
                         <div className="panel-head">
@@ -485,7 +529,7 @@ export default function DashboardPage() {
                         </div>
                         <div className="ops-flow-area">
                             {cams.length > 1 || flows?.flows?.length ? (
-                                <ShopperFlow data={flows || { cameras: cams }} liveIds={activeCameras} />
+                                <ShopperFlow data={flows || { cameras: cams }} liveIds={activeCameras} compact />
                             ) : null}
                             {!flows?.flows?.length ? (
                                 <Empty title={cams.length > 1 ? 'No movement between cameras yet' : 'Needs two or more cameras'}>
@@ -498,36 +542,6 @@ export default function DashboardPage() {
                     </div>
                 </div>
 
-                <div className="panel">
-                    <div className="panel-body ops-col">
-                        <div className="panel-head">
-                            <div>
-                                <h2 className="panel-title">{footfallIsEntries ? 'Entries' : 'Visitors'} by hour</h2>
-                                <div className="panel-sub">Today, store time. Busiest hour highlighted.</div>
-                            </div>
-                            <CornerLink to="/floor/rush-hours" label="Open rush hours" />
-                        </div>
-                        <div className="ops-tape-area">
-                            {hasHourly ? (
-                                <HourBars
-                                    hours={hourly}
-                                    valueKey={footKey}
-                                    nowHour={nowHour}
-                                    label={`${footfallIsEntries ? 'Entries' : 'Visitors'} by hour today`}
-                                />
-                            ) : (
-                                <Empty title={loading ? 'Loading today' : 'No footfall measured today'}>
-                                    {loading ? 'Reading the overview.' : 'Hours fill in once a camera has been analysed today.'}
-                                </Empty>
-                            )}
-                        </div>
-                    </div>
-                </div>
-
-            </section>
-
-            {/* Row 3: atmosphere over time, and the live event feed */}
-            <section className="ops-split" aria-label="Atmosphere and activity">
                 <div className="panel">
                     <div className="panel-body ops-col">
                         <div className="panel-head">

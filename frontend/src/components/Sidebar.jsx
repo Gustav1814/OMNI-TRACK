@@ -54,9 +54,7 @@ export default function Sidebar() {
                 <div className="sidebar-logo"><BrandMark /></div>
                 <div>
                     <div className="sidebar-title">OmniTrack</div>
-                    <div className="sidebar-subtitle">
-                        {user?.username ? `@${user.username}` : 'Retail intelligence'}
-                    </div>
+                    <div className="sidebar-subtitle">Console</div>
                 </div>
             </div>
 
@@ -77,7 +75,7 @@ export default function Sidebar() {
                             onClick={() => navigate(item.path)}
                             aria-current={isActive ? 'page' : undefined}
                         >
-                            <Icon size={16} strokeWidth={1.75} />
+                            <Icon size={18} strokeWidth={1.75} />
                             <span>{item.label}</span>
                             {badge > 0 && (
                                 <span className="nav-item-badge" title={`${badge} unacknowledged alert${badge === 1 ? '' : 's'}`}>
@@ -98,14 +96,22 @@ export default function Sidebar() {
                         <Moon size={13} /> Dark
                     </button>
                 </div>
-                <button
-                    type="button"
-                    className="nav-item"
-                    onClick={async () => { await logout(); navigate('/login'); }}
-                >
-                    <LogOut size={16} strokeWidth={1.75} />
-                    <span>Sign out</span>
-                </button>
+                <div className="sidebar-user">
+                    <span className="sidebar-user-avatar" aria-hidden>{(user?.username || '?').slice(0, 2)}</span>
+                    <span>
+                        <div className="sidebar-user-name">{user?.username || 'Signed in'}</div>
+                        <div className="sidebar-user-role">{role || 'user'}</div>
+                    </span>
+                    <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={async () => { await logout(); navigate('/login'); }}
+                        aria-label="Sign out"
+                        title="Sign out"
+                    >
+                        <LogOut size={16} strokeWidth={1.75} />
+                    </button>
+                </div>
             </div>
         </aside>
     );

@@ -4,7 +4,7 @@
  * work in plain <img>/<video> elements.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Film, Image as ImageIcon, ImageOff, Play } from 'lucide-react';
 import { evidenceAPI } from '../../services/api';
 
@@ -30,6 +30,28 @@ export function EvidenceThumb({ item, size = 'sm', onClick = undefined, title = 
             {isClip ? <span className="fp-thumb-play" aria-hidden><Play size={size === 'sm' ? 9 : 12} fill="currentColor" strokeWidth={0} /></span> : null}
         </Tag>
     );
+}
+
+/**
+ * A clip player. The whole (short) file is fetched in one request and played from memory, so
+ * playback starts at once and never waits on a second range request for the video index.
+ */
+export function ClipVideo({ id, onError = undefined, loop = false, controls = true }) {
+    const [url, setUrl] = useState(null);
+    const onErrorRef = useRef(onError);
+    onErrorRef.current = onError;
+    useEffect(() => {
+        let alive = true;
+        let made = null;
+        setUrl(null);
+        fetch(evidenceAPI.fileUrl(id))
+            .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`HTTP ${r.status}`))))
+            .then((b) => { if (alive) { made = URL.createObjectURL(b); setUrl(made); } })
+            .catch(() => { if (alive && onErrorRef.current) onErrorRef.current(); });
+        return () => { alive = false; if (made) URL.revokeObjectURL(made); };
+    }, [id]);
+    if (!url) return <div className="fp-media-loading" role="status">Loading clip</div>;
+    return <video src={url} controls={controls} autoPlay muted loop={loop} playsInline onError={onError} />;
 }
 
 /** Full-size viewer with a Snapshot / Clip switch when both exist. */
@@ -69,7 +91,7 @@ export function EvidenceViewer({ evidence = [], emptyText = 'No evidence was cap
                     </div>
                 ) : active.kind === 'clip' ? (
                     // key forces a fresh element when switching clips
-                    <video key={active.id} src={src} controls autoPlay muted playsInline preload="metadata" onError={markFailed} />
+                    <ClipVideo key={active.id} id={active.id} onError={markFailed} />
                 ) : (
                     <img key={active.id} src={src} alt="Alert snapshot" onError={markFailed} />
                 )}

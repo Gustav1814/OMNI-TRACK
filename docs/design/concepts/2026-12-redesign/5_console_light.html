@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Sample 5 - Console, light</title>
+<style>
+@font-face { font-family: "Geist"; src: url("../../../../frontend/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Geist Mono"; src: url("../../../../frontend/node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; }
+:root{
+  --bg:#f4f4f6; --panel:#ffffff; --inset:#f4f4f6; --ink:#0d0d10; --ink2:#55575f; --ink3:#8d9099; --line:#ececf0;
+  --accent:#ea580c; --accent-text:#c2410c; --accent-soft:#fff1e8;
+  --ok:#17a34a; --warn:#d98a06; --danger:#d92d20;
+  --shadow:0 1px 1px rgba(15,15,25,.03),0 12px 32px -18px rgba(15,15,25,.16);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--ink);font:400 14.5px/1.4 "Geist",sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+svg{display:block}
+.mono{font-family:"Geist Mono",monospace}
+body{display:grid;grid-template-columns:272px 1fr}
+
+/* LED + word: the status language of Console */
+.led{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink2);font-weight:500}
+.led::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c,var(--ok));box-shadow:0 0 0 3px color-mix(in srgb,var(--c,var(--ok)) 18%,transparent)}
+.led.live{--c:var(--accent)}.led.warn{--c:var(--warn)}.led.bad{--c:var(--danger)}.led.off{--c:#b9bcc4}
+
+/* sidebar */
+aside{padding:30px 18px 22px 22px;display:flex;flex-direction:column}
+.brand{display:flex;align-items:center;gap:12px;padding:0 10px 30px}
+.brand svg{width:34px;height:34px;color:var(--ink)}
+.brand b{font-weight:650;font-size:19px;letter-spacing:-.03em}
+.brand span{display:block;font-size:12px;color:var(--ink3);letter-spacing:.02em;margin-top:-1px}
+.grp{font-size:11.5px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--ink3);padding:18px 12px 8px}
+aside a{display:flex;align-items:center;gap:13px;height:42px;padding:0 12px;border-radius:12px;color:var(--ink2);font-size:14.5px;font-weight:500;position:relative}
+aside a svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+aside a.on{background:var(--panel);color:var(--ink);font-weight:600;box-shadow:var(--shadow)}
+aside a.on::before{content:"";position:absolute;left:-22px;top:11px;bottom:11px;width:4px;border-radius:0 4px 4px 0;background:var(--accent)}
+aside a em{margin-left:auto;font:600 12px "Geist Mono";font-style:normal;color:#fff;background:var(--danger);border-radius:999px;padding:1px 8px}
+.foot{margin-top:auto}
+.theme{display:grid;grid-template-columns:1fr 1fr;background:#e9e9ed;border-radius:12px;padding:3px;margin:0 2px 14px;font-size:13.5px;font-weight:500;color:var(--ink2)}
+.theme div{height:34px;display:grid;place-items:center;border-radius:9px}
+.theme .on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.me{display:flex;align-items:center;gap:12px;padding:12px;border-top:1px solid #e4e4e9}
+.me i{width:36px;height:36px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font:600 13px "Geist";font-style:normal}
+.me b{font-weight:600;font-size:14px;display:block}.me span{font-size:12.5px;color:var(--ink3)}
+
+/* main */
+main{padding:0 36px 30px 14px;display:grid;grid-template-rows:112px 560px 1fr;gap:0;min-height:0}
+header{display:flex;align-items:center;gap:22px}
+h1{font-weight:620;font-size:34px;letter-spacing:-.04em;line-height:1}
+header p{font-size:14px;color:var(--ink2);margin-top:8px}
+.hr{margin-left:auto;display:flex;align-items:center;gap:14px}
+.pill{height:44px;border-radius:999px;background:var(--panel);box-shadow:var(--shadow);display:flex;align-items:center;gap:10px;padding:0 18px;font-size:14px;color:var(--ink3)}
+.pill svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.pill kbd{font:500 12px "Geist Mono";background:var(--inset);border-radius:6px;padding:2px 7px;color:var(--ink2);margin-left:70px}
+.pill.st{color:var(--ink)}
+.btn{height:44px;padding:0 20px;border-radius:999px;background:var(--ink);color:#fff;font-weight:560;font-size:14px;display:flex;align-items:center;gap:8px}
+
+.panel{background:var(--panel);border-radius:22px;box-shadow:var(--shadow);min-width:0;min-height:0}
+.ph{display:flex;align-items:flex-start;gap:12px}
+.ph h2{font-weight:600;font-size:17px;letter-spacing:-.02em}
+.ph p{font-size:13.5px;color:var(--ink3);margin-top:2px}
+.ph .r{margin-left:auto}
+.link{font-size:13.5px;font-weight:550;color:var(--ink);display:flex;align-items:center;gap:5px}
+.link::after{content:"→";color:var(--ink3)}
+
+.row1{display:grid;grid-template-columns:852px 1fr;gap:20px;padding-bottom:20px}
+/* camera */
+.cam{position:relative;overflow:hidden;background:#111}
+.cam>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.42) 0,transparent 22%,transparent 62%,rgba(0,0,0,.62) 100%)}
+.cam .top,.cam .bot{position:absolute;left:22px;right:22px;z-index:2;display:flex;align-items:center;color:#fff}
+.cam .top{top:18px;gap:14px}.cam .bot{bottom:18px;align-items:flex-end}
+.cam .top b{font-weight:600;font-size:19px;letter-spacing:-.02em;text-shadow:0 1px 8px rgba(0,0,0,.5)}
+.glass{background:rgba(20,20,22,.5);backdrop-filter:blur(14px);border-radius:999px;padding:6px 13px 6px 11px;color:#fff;font-size:13px}
+.glass.led{color:#fff}
+.cam .top .mono{margin-left:auto;font-size:12.5px;opacity:.85}
+.count b{font-weight:600;font-size:54px;letter-spacing:-.045em;line-height:.9;display:block}
+.count span{font-size:13.5px;opacity:.85}
+.sw{margin-left:auto;display:flex;gap:8px;padding:6px;border-radius:18px;background:rgba(20,20,22,.45);backdrop-filter:blur(14px)}
+.sw img{width:86px;height:52px;border-radius:12px;object-fit:cover;opacity:.75}
+.sw img.on{opacity:1;outline:2.5px solid var(--accent);outline-offset:-2.5px}
+
+/* right column */
+.col{display:grid;grid-template-rows:244px 1fr;gap:20px;min-height:0}
+.now{display:grid;grid-template-columns:260px 1fr;padding:26px 28px}
+.now .lab{font-size:14px;color:var(--ink2);font-weight:500}
+.now .big{font-weight:560;font-size:118px;letter-spacing:-.06em;line-height:.9;margin-top:14px}
+.now .cap{font-size:13.5px;color:var(--ink3);margin-top:12px}
+.kv{border-left:1px solid var(--line);padding-left:28px;display:grid;align-content:space-between}
+.kv div{display:grid;grid-template-columns:1fr auto;align-items:baseline;padding:11px 0;border-top:1px solid var(--line)}
+.kv div:first-child{border-top:0;padding-top:2px}
+.kv div:last-child{padding-bottom:2px}
+.kv span{font-size:14px;color:var(--ink2)}
+.kv b{font-weight:600;font-size:23px;letter-spacing:-.03em}
+.kv b small{font-size:14px;font-weight:500;color:var(--ink2);margin:0 4px 0 1px;letter-spacing:0}
+.kv .led{grid-column:1/-1;margin-top:3px;font-size:12.5px}
+
+.hours{padding:24px 28px 20px;display:flex;flex-direction:column}
+.bars{flex:1;display:grid;grid-template-columns:repeat(14,1fr);gap:10px;align-items:end;margin-top:14px;position:relative}
+.bars div{border-radius:7px 7px 3px 3px;background:#e7e7ec;height:calc(var(--v)*1%);position:relative}
+.bars div.pk{background:var(--accent)}
+.bars div.fut{background:repeating-linear-gradient(135deg,#f0f0f3 0 4px,transparent 4px 8px);height:8%}
+.bars div.pk::after{content:"61 at 13:00";position:absolute;bottom:calc(100% + 7px);left:50%;transform:translateX(-50%);white-space:nowrap;font:600 12px "Geist";color:var(--accent-text)}
+.axis{display:grid;grid-template-columns:repeat(14,1fr);gap:10px;margin-top:8px;font:500 11.5px "Geist Mono";color:var(--ink3);text-align:center}
+
+/* row 2 */
+.row2{display:grid;grid-template-columns:1fr 1fr 1.12fr;gap:20px;min-height:0}
+.row2 .panel{padding:22px 28px 16px;display:flex;flex-direction:column}
+.flow{margin-top:8px;display:grid;gap:0}
+.flow div{display:grid;grid-template-columns:1fr auto;gap:6px 14px;padding:10px 0;border-top:1px solid var(--line)}
+.flow div:first-child{border-top:0}
+.flow span{font-weight:550;font-size:14.5px}.flow span i{font-style:normal;color:var(--ink3);margin:0 7px}
+.flow b{font-weight:600;font-size:14.5px}.flow b small{font-weight:400;color:var(--ink3);margin-left:5px}
+.flow u{grid-column:1/-1;height:6px;border-radius:3px;background:var(--inset);position:relative;text-decoration:none}
+.flow u::before{content:"";position:absolute;inset:0;width:calc(var(--v)*1%);border-radius:3px;background:var(--ink)}
+.atm{display:grid;grid-template-columns:170px 1fr;gap:30px;margin-top:6px;align-items:center;flex:1}
+.dial{width:170px;height:170px;border-radius:50%;background:conic-gradient(var(--ink) 0 72%,var(--inset) 0);-webkit-mask:radial-gradient(circle,transparent 73px,#000 74px);mask:radial-gradient(circle,transparent 73px,#000 74px)}
+.dw{position:relative;width:170px;height:170px}
+.dw p{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.dw b{font-weight:580;font-size:56px;letter-spacing:-.05em;line-height:.95;display:block}
+.dw span{font-size:13px;color:var(--ink3)}
+.sig div{display:grid;grid-template-columns:86px 1fr 34px;align-items:center;gap:12px;padding:9px 0;font-size:14px;color:var(--ink2)}
+.sig u{height:6px;border-radius:3px;background:var(--inset);position:relative}
+.sig u::before{content:"";position:absolute;inset:0;width:calc(var(--v)*1%);border-radius:3px;background:var(--ink)}
+.sig b{font-weight:600;color:var(--ink);text-align:right}
+.ev{margin-top:6px}
+.ev div{display:grid;grid-template-columns:52px 1fr auto;gap:14px;align-items:center;height:50px;border-top:1px solid var(--line)}
+.ev div:first-child{border-top:0}
+.ev time{font:500 12.5px "Geist Mono";color:var(--ink3)}
+.ev span{font-size:14.5px}.ev span b{font-weight:600}
+.ev img{width:54px;height:34px;border-radius:8px;object-fit:cover}
+</style></head>
+<body>
+<aside>
+  <div class="brand">
+    <svg viewBox="0 0 120 120"><path d="M110.46 72.58A52 52 0 0 1 72.58 110.46 M47.42 110.46A52 52 0 0 1 9.54 72.58 M9.54 47.42A52 52 0 0 1 47.42 9.54 M72.58 9.54A52 52 0 0 1 110.46 47.42" fill="none" stroke="currentColor" stroke-width="10"/><circle cx="60" cy="60" r="36" fill="none" stroke="currentColor" stroke-opacity=".28" stroke-width="2"/><path d="M17.70 47.87A44 44 0 0 1 92.70 30.56" fill="none" stroke="#ea580c" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/><circle cx="92.7" cy="30.56" r="6" fill="#ea580c"/><circle cx="60" cy="60" r="13" fill="#ea580c"/></svg>
+    <div><b>OmniTrack</b><span>Console</span></div>
+  </div>
+  <div class="grp" style="padding-top:0">Watch</div>
+  <a class="on"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="9" rx="2"/><rect x="13.5" y="3.5" width="7" height="5" rx="2"/><rect x="13.5" y="11.5" width="7" height="9" rx="2"/><rect x="3.5" y="15.5" width="7" height="5" rx="2"/></svg>Overview</a>
+  <a><svg viewBox="0 0 24 24"><rect x="3" y="7" width="12" height="10" rx="2.5"/><path d="M15 10.5l6-3v9l-6-3"/></svg>Live feeds</a>
+  <a><svg viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>Incidents<em>2</em></a>
+  <div class="grp">Understand</div>
+  <a><svg viewBox="0 0 24 24"><path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2z"/><path d="M9 4.5v13M15 6.5v13"/></svg>Floor</a>
+  <a><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.2c1 1.3 2.1 1.9 3.5 1.9s2.500-.6 3.500-1.900M9 9.800v.4M15 9.800v.4"/></svg>Shoppers</a>
+  <a><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.200"/><path d="M3 19c0-3.300 2.700-5.500 6-5.500s6 2.200 6 5.500"/><circle cx="17.200" cy="9" r="2.400"/><path d="M17 13.600c2.400.3 4 2 4 4.600"/></svg>Journeys</a>
+  <a><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.500v5l4.500-2.500z"/></svg>Highlights</a>
+  <div class="grp">Configure</div>
+  <a><svg viewBox="0 0 24 24"><path d="M4 8l12-3 1.500 5-12 3z"/><path d="M8 12.500V17h5M17.500 8.500l3 .8"/></svg>Cameras &amp; zones</a>
+  <a><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.400"/><circle cx="8" cy="17" r="2.400"/></svg>System</a>
+  <div class="foot">
+    <div class="theme"><div class="on">Light</div><div>Dark</div></div>
+    <div class="me"><i>SM</i><div><b>store.manager</b><span>Administrator</span></div></div>
+  </div>
+</aside>
+
+<main>
+  <header>
+    <div><h1>Store overview</h1><p>Sunday 6 December, 14:06 store time</p></div>
+    <div class="hr">
+      <div class="pill st"><span class="led live" style="color:var(--ink)">Monitoring, 5 feeds</span></div>
+      <div class="pill"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M20 20l-4.200-4.200"/></svg>Search or jump to<kbd>Ctrl K</kbd></div>
+      <div class="btn">Add a feed</div>
+    </div>
+  </header>
+
+  <section class="row1">
+    <div class="panel cam">
+      <img src="img/checkout.jpg">
+      <div class="top"><b>Checkout</b><span class="glass led live">Live</span><span class="mono">14:06:31 · 12 fps</span></div>
+      <div class="bot">
+        <div class="count"><b>9</b><span>people in view, 6 in the queue</span></div>
+        <div class="sw"><img class="on" src="img/checkout.jpg"><img src="img/entrance.jpg"><img src="img/room_a.jpg"><img src="img/room_b.jpg"><img src="img/yard.jpg"></div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="panel now">
+        <div><div class="lab">In store now</div><div class="big">34</div><div class="cap">across 5 cameras, peak 41 at 13:20</div></div>
+        <div class="kv">
+          <div><span>Visitors today</span><b>412</b></div>
+          <div><span>Average visit</span><b>6<small>m</small>40<small>s</small></b></div>
+          <div><span>Checkout wait</span><b>3<small>m</small>10<small>s</small></b><span class="led warn">Above your limit of 5 waiting</span></div>
+        </div>
+      </div>
+      <div class="panel hours">
+        <div class="ph"><div><h2>Visitors by hour</h2><p>Today, store time. Busiest hour highlighted.</p></div><a class="link r">Footfall</a></div>
+        <div class="bars">
+          <div style="--v:10"></div><div style="--v:22"></div><div style="--v:38"></div><div style="--v:47"></div><div style="--v:66"></div><div class="pk" style="--v:82"></div><div style="--v:58"></div>
+          <div class="fut"></div><div class="fut"></div><div class="fut"></div><div class="fut"></div><div class="fut"></div><div class="fut"></div><div class="fut"></div>
+        </div>
+        <div class="axis"><span>08</span><span>09</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="row2">
+    <div class="panel">
+      <div class="ph"><div><h2>Shopper flow</h2><p>Same person seen on two cameras, today</p></div><a class="link r">Journeys</a></div>
+      <div class="flow">
+        <div><span>Entrance<i>→</i>Aisle A</span><b>46<small>typ. 38 s</small></b><u style="--v:100"></u></div>
+        <div><span>Aisle A<i>→</i>Aisle B</span><b>31<small>typ. 52 s</small></b><u style="--v:67"></u></div>
+        <div><span>Aisle B<i>→</i>Checkout</span><b>24<small>typ. 1 m 20 s</small></b><u style="--v:52"></u></div>
+        <div><span>Entrance<i>→</i>Checkout</span><b>9<small>typ. 2 m 05 s</small></b><u style="--v:20"></u></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph"><div><h2>Atmosphere</h2><p>Score and the signals behind it, 0 to 100</p></div><span class="led r">Comfortable</span></div>
+      <div class="atm">
+        <div class="dw"><div class="dial"></div><p><b>72</b><span>of 100</span></p></div>
+        <div class="sig">
+          <div>Space<u style="--v:68"></u><b>68</b></div>
+          <div>Queues<u style="--v:54"></u><b>54</b></div>
+          <div>Mood<u style="--v:81"></u><b>81</b></div>
+          <div>Flow<u style="--v:77"></u><b>77</b></div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph"><div><h2>Live highlights</h2><p>Visits, queues, footfall and alerts</p></div><a class="link r">Incidents</a></div>
+      <div class="ev">
+        <div><time>14:06</time><span class="led"><span style="color:var(--ink)">4 shoppers entered at <b>Entrance</b></span></span><i></i></div>
+        <div><time>14:05</time><span class="led"><span style="color:var(--ink)">Shopper matched, <b>Aisle A</b> to <b>Aisle B</b></span></span><i></i></div>
+        <div><time>14:02</time><span class="led warn"><span style="color:var(--ink)">Queue over limit at <b>Checkout</b></span></span><img src="img/checkout.jpg"></div>
+        <div><time>13:48</time><span class="led bad"><span style="color:var(--ink)">Restricted area entered, <b>Counter</b></span></span><img src="img/entrance.jpg"></div>
+        <div><time>13:20</time><span class="led live"><span style="color:var(--ink)">Busiest moment today, <b>41 in store</b></span></span><i></i></div>
+      </div>
+    </div>
+  </section>
+</main>
+</body></html>

@@ -182,7 +182,10 @@ export default function ZoneEditor({ cameras = [], canEdit = false }) {
     // ------------------------------------------------------------ geometry input
     const toNorm = (evt) => {
         const rect = svgRef.current.getBoundingClientRect();
-        return [round4(clamp01((evt.clientX - rect.left) / rect.width)), round4(clamp01((evt.clientY - rect.top) / rect.height))];
+        // A click within 1.2 % of an edge snaps to the edge: people cut off by the frame stand exactly on it,
+        // and a zone that stops a few pixels short would never contain them.
+        const snap = (v) => (v < 0.012 ? 0 : v > 0.988 ? 1 : v);
+        return [round4(snap(clamp01((evt.clientX - rect.left) / rect.width))), round4(snap(clamp01((evt.clientY - rect.top) / rect.height)))];
     };
 
     const onCanvasClick = (evt) => {

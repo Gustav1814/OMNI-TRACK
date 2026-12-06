@@ -2,7 +2,7 @@
  * OmniTrack design tokens — the ONLY place raw colour / type / spacing values live.
  * Components and pages use var(--…) only. JS reads these through lib/tokens.js.
  *
- * Identity "Console": AMOLED black (dark) / cool paper (light) layers, one brand orange for
+ * Identity "Console": AMOLED black (dark) / soft white panels on pale grey (light), one brand orange for
  * selection, actions and highlighted data; blue stays for information and chart series.
  */
 
@@ -45,14 +45,14 @@
 
     /* Shape */
     --radius-xs: 6px;
-    --radius-sm: 9px;        /* controls */
-    --radius-md: 12px;       /* inner cards */
-    --radius-lg: 16px;       /* panels */
+    --radius-sm: 11px;        /* controls */
+    --radius-md: 14px;       /* inner cards */
+    --radius-lg: 22px;       /* panels */
     --radius-full: 999px;
     --hairline: 1px;
 
     /* Layout */
-    --sidebar-w: 252px;
+    --sidebar-w: 264px;
     --topbar-h: 64px;
     --content-max: none;
     --gutter: var(--space-6);
@@ -75,22 +75,22 @@
 :root,
 :root.light {
     color-scheme: light;
-    --bg: #eef0f4;
+    --bg: #f4f4f6;
     --surface: #ffffff;
-    --surface-2: #f1f4f8;      /* insets, table heads, hover */
-    --surface-3: #e6ebf2;      /* pressed / selected */
+    --surface-2: #f4f4f6;      /* insets, table heads, hover */
+    --surface-3: #e9e9ed;      /* pressed / selected */
     --panel: #ffffff;          /* cards on the grey page */
-    --panel-border: #e3e8ef;
-    --raised: #f7f9fc;         /* chip / inner card inside a panel */
-    --raised-border: #e3e8ef;
-    --chrome: #ffffff;         /* sidebar + top bar */
-    --overlay: rgb(11 26 46 / 0.45);
-    --line: #e3e8ef;
-    --line-strong: #cdd5e0;
-    --text: #0b1a2e;
-    --text-2: #4a5b72;         /* 7.0:1 on white */
-    --text-3: #64748b;         /* 4.8:1 on white — smallest allowed ink */
-    --ink: #c2410c;            /* primary button fill = brand orange (white text 5.2:1) */
+    --panel-border: transparent;
+    --raised: #f6f6f8;         /* chip / inner card inside a panel */
+    --raised-border: #ececf0;
+    --chrome: #f4f4f6;         /* sidebar + top bar */
+    --overlay: rgb(13 13 16 / 0.42);
+    --line: #ececf0;
+    --line-strong: #dcdce2;
+    --text: #0d0d10;
+    --text-2: #55575f;         /* 7.0:1 on white */
+    --text-3: #6e717a;         /* 4.8:1 on white — smallest allowed ink */
+    --ink: #0d0d10;            /* primary button fill = ink; orange is kept for live / selected / peak */
     --ink-text: #ffffff;
     --on-accent: #ffffff;      /* text on accent / status fills */
     --on-status: #ffffff;
@@ -121,9 +121,9 @@
     --rec: #e5252a;            /* live / recording dot */
 
     --focus: #c2410c;
-    --shadow-sm: 0 1px 2px rgb(15 30 55 / 0.05), 0 1px 1px rgb(15 30 55 / 0.03);
-    --shadow-md: 0 4px 14px -6px rgb(15 30 55 / 0.12), 0 1px 2px rgb(15 30 55 / 0.05);
-    --shadow-lg: 0 18px 48px -16px rgb(15 30 55 / 0.25), 0 2px 6px rgb(15 30 55 / 0.06);
+    --shadow-sm: 0 1px 1px rgb(15 15 25 / 0.03), 0 12px 32px -18px rgb(15 15 25 / 0.16);
+    --shadow-md: 0 2px 4px rgb(15 15 25 / 0.04), 0 16px 36px -18px rgb(15 15 25 / 0.2);
+    --shadow-lg: 0 24px 64px -20px rgb(15 15 25 / 0.3), 0 2px 8px rgb(15 15 25 / 0.06);
     --scrim-video: #000000;    /* camera letterbox stays black in both themes */
     --on-media: #ffffff;       /* text / brackets over video, both themes */
 
@@ -136,25 +136,25 @@
     --chart-6: #2f8f2f;
     --chart-7: #6d4fd8;
     --chart-8: #e34948;
-    --chart-neutral: #cfd8e4;   /* non-highlighted bars */
-    --chart-bar: #1c6fd1;       /* measured bars */
+    --chart-neutral: #e7e7ec;   /* non-highlighted bars */
+    --chart-bar: #b9bac4;       /* measured bars */
     --chart-highlight: #e8730f;
-    --chart-grid: #e6ebf2;
-    --chart-axis: #64748b;
-    --chart-tooltip-bg: #0b1a2e;
+    --chart-grid: #ececf0;
+    --chart-axis: #6e717a;
+    --chart-tooltip-bg: #0d0d10;
     --chart-tooltip-text: #ffffff;
     --chart-seq-lo: #d6e6fa;
     --chart-seq-hi: #154a8f;
 
     /* Tactile modules (direction A): shaded surface, top highlight edge, soft drop */
     --module-top: #ffffff;
-    --module-bottom: #f7f8fa;
+    --module-bottom: #ffffff;
     --module-edge: rgb(255 255 255 / 1);
-    --module-shadow: 0 1px 2px rgb(15 30 55 / 0.06), 0 12px 28px -20px rgb(15 30 55 / 0.28);
+    --module-shadow: 0 1px 1px rgb(15 15 25 / 0.03), 0 12px 32px -18px rgb(15 15 25 / 0.16);
     --key-top: #ffffff;
-    --key-bottom: #eef1f5;
+    --key-bottom: #ffffff;
     --key-edge: rgb(255 255 255 / 1);
-    --key-shadow: 0 1px 1px rgb(15 30 55 / 0.08);
+    --key-shadow: 0 1px 2px rgb(15 15 25 / 0.06);
     --key-pressed: inset 0 1px 3px rgb(15 30 55 / 0.14);
     --glow: 0.35;
 }

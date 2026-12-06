@@ -964,14 +964,19 @@ def q_fire(device: str) -> None:
     from ultralytics import YOLO  # noqa: PLC0415
 
     items = json.loads((MANIFESTS_DIR / "dfire_test.json").read_text())["items"]
-    model = YOLO(str(WEIGHTS_DIR / "fire-smoke.pt"))
+    # The model and the alarm gate that eval/fire.py measured (the shipped FIRE_MODEL_PATH), so the panel
+    # shows the same detector as the numbers in the report.
+    res = load("fire") or {}
+    weight = (res.get("model") or {}).get("name") or "fire-smoke.pt"
+    gate = float((res.get("model") or {}).get("conf") or SHIPPED_CONF)
+    model = YOLO(str(WEIGHTS_DIR / weight))
     names = {i: n.lower() for i, n in model.names.items()}
 
     def run(it):
         bgr = cv2.imread(str(DFIRE_DIR / "images" / it["file"]))
         h, w = bgr.shape[:2]
         gt = parse_label(it["label"], w, h)
-        r = model.predict(bgr, imgsz=640, conf=SHIPPED_CONF, device=device, verbose=False)[0]
+        r = model.predict(bgr, imgsz=640, conf=gate, device=device, verbose=False)[0]
         pred = [(names[int(c)], b) for c, b in zip(r.boxes.cls.cpu().numpy(), r.boxes.xyxy.cpu().numpy())]
         truth, said = bool(gt), bool(pred)
         kind = "fire" if any(c == "fire" for c, _ in gt) else ("smoke" if gt else "negative")
@@ -1008,7 +1013,7 @@ def q_fire(device: str) -> None:
     _legend(fig, [("fire", CAT[1], "-"), ("smoke", CAT[0], "-"), ("ground truth", "#9a9893", "--")])
     fig.tight_layout(rect=(0, 0.03, 1, 0.95))
     save(fig, "qual_fire_dfire.png", "q_fire",
-         f"fire-smoke.pt at the shipped confidence {SHIPPED_CONF} on the first fire, smoke-only and negative images of "
+         f"{weight} at the alarm gate {gate} on the first fire, smoke-only and negative images of "
          "the frozen D-Fire test subset; an image is a FAILURE when the alarm decision disagrees with the label.",
          "inference at figure time", numbers, "D-Fire test split (de Venancio et al. 2022)")
 

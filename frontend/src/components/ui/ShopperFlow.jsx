@@ -5,15 +5,17 @@
  */
 import React from 'react';
 
-const W = 1000;
-const H = 280;
-const NODE_W = 168;
 const NODE_H = 62;
-const CY = H / 2;
 
 const short = (s, n = 16) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-export default function ShopperFlow({ data, liveIds = [], maxNodes = 5 }) {
+export default function ShopperFlow({ data, liveIds = [], maxNodes = 5, compact = false }) {
+    // compact: a narrower drawing for a one-third-width panel, so labels are not scaled down to nothing
+    const W = compact ? 520 : 1000;
+    const H = compact ? 250 : 280;
+    const NODE_W = compact ? 156 : 168;
+    const CY = H / 2;
+    if (compact) maxNodes = Math.min(maxNodes, 3);
     const flows = Array.isArray(data?.flows) ? data.flows : [];
     const cams = Array.isArray(data?.cameras) ? data.cameras : [];
     const live = new Set(liveIds.map(String));

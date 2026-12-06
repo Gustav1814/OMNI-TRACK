@@ -6,7 +6,7 @@
  * `${path}/${section.id}` (the first section is also served at `${path}`).
  */
 import {
-    LayoutDashboard, Scan, Map, Smile, Users, Siren, Video, Cctv, Settings2,
+    LayoutDashboard, Scan, Map, Smile, Users, Siren, Cctv, Settings2,
 } from 'lucide-react';
 
 const ALL = ['admin', 'operator', 'viewer'];
@@ -36,7 +36,6 @@ export const NAV = [
             { id: 'audience', label: 'Audience' },
         ] },
     { path: '/reid', icon: Users, label: 'Journeys', roles: ALL },
-    { path: '/synopsis', icon: Video, label: 'Highlights', roles: ALL },
     { section: 'Configure' },
     { path: '/setup', icon: Cctv, label: 'Cameras & zones', roles: ['admin', 'operator'] },
     { path: '/system', icon: Settings2, label: 'System', roles: ALL,
@@ -64,7 +63,8 @@ export const LEGACY_REDIRECTS = {
     '/evaluation': '/system/security',
     '/settings': '/system/account',
     '/humanless': '/',
-    '/trim': '/synopsis',
+    '/trim': '/reid',
+    '/synopsis': '/reid',
     '/setup/products': '/setup',
 };
 

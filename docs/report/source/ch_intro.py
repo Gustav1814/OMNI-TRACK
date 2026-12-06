@@ -1,158 +1,122 @@
-"""Chapter 1 (Introduction) and Chapter 2 (Related Work)."""
+"""Chapter 1 (Introduction)."""
 
 BLOCKS = [
-    ("h1", "Introduction", True),
-    ("p", "Most supermarkets and clothing shops already have several closed-circuit television (CCTV) cameras. They are bought for security, and in "
-          "practice somebody looks at the recordings only after a theft or a complaint. The same footage holds "
-          "information a store manager would like every day: how many people came in, where they stopped, how long "
-          "they waited at the till, and whether anything dangerous is happening on the floor."),
-    ("p", "OmniTrack AI takes ordinary camera streams, or recorded clips played as live feeds, finds and follows the "
-          "people in them, links the same person across cameras without face recognition, and turns those tracks "
-          "into store analytics, alerts and evidence. Because the system handles video of real people and one of us "
-          "is a Cyber Security student, a second goal from the start was that its data can be trusted: weak secrets "
-          "stop the server from starting, alert evidence is encrypted, and administrative actions go into a "
-          "tamper-evident audit chain."),
+    ("h1", "Introduction", True, "intro"),
+    ("p", "Most supermarkets and clothing shops already have several closed-circuit television (CCTV) "
+          "cameras. They are bought for security, and in practice somebody looks at the recordings only "
+          "after a theft or a complaint. The same footage holds information a store manager would like to "
+          "have every day: how many people came in, where they stopped, how long they waited at the till, "
+          "and whether anything dangerous is happening on the floor."),
+    ("p", "OmniTrack AI is our attempt to get that information out of ordinary cameras. It takes camera "
+          "streams, or recorded clips played as live feeds, finds and follows the people in them, links "
+          "the same person across cameras without face recognition, and turns those tracks into store "
+          "analytics, alerts and evidence. Because the system handles video of real people, and because "
+          "the project also has to meet the requirements of the BS Cyber Security programme, a second goal from the start was that its data can be "
+          "trusted: weak secrets stop the server from starting, alert evidence is encrypted, and "
+          "administrative actions go into a tamper-evident audit chain."),
+
+    ("h2", "Background and Motivation"),
+    ("p", "Cameras are everywhere, and almost nobody watches them. A 2019 forecast by the analyst firm IHS Markit "
+          "estimated about 770 million installed surveillance cameras and expected the number to pass one "
+          "billion by 2021 [@ihs]. No shop can pay people to watch that much video, which is why software "
+          "that watches it has become a market of its own: one market research firm puts video analytics "
+          "at 13.45 billion US dollars in 2026 and expects 33.61 billion by 2031 [@mnm]. Such forecasts "
+          "differ a great deal between publishers, so we read the figure only as a sign that the demand is "
+          "real."),
+    ("p", "Retailers have a direct reason to care. The National Retail Federation (NRF) reports that "
+          "shrink, the retail term for lost stock, cost retailers in the United States 112.1 billion dollars "
+          "in 2022, an average shrink rate of 1.6 % of sales, and that theft by staff and outsiders made up "
+          "about 65 % of it [@nrfshrink]. In a later NRF survey "
+          "the retailers who answered reported on average 93 % more shoplifting incidents per year in 2023 "
+          "than in 2019 [@nrftheft]. These are survey averages from the retailers who took part, not "
+          "national counts, but they explain the direction of spending: in a survey of 200 executives at "
+          "large US retailers, about three in five said they already use artificial intelligence for loss "
+          "prevention [@retaildive]. We found no comparable published figures for Pakistan."),
+    ("p", "Loss is only half of the story. The questions a shop manager asks on a normal day are about "
+          "service: when is the store full, which shelf do people stop at, how long is the queue at the "
+          "tills at six in the evening. Large chains answer them with dedicated counting sensors over "
+          "every door and with cloud services that are priced per camera per year (Chapter 3). A single "
+          "shop with eight ordinary cameras and one computer in the back office has, as far as we could "
+          "find, no simple option that it can run itself. That is the setting we built for."),
 
     ("h2", "Problem Statement"),
-    ("p", "A detector alone gives flickering boxes and double counts; a tracker fixes that within one camera, but the shopper still becomes a new person on "
-          "every camera they enter. Store cameras are high, low-resolution and often overlapping, so linking people "
-          "by appearance is error-prone, and one wrong merge corrupts every number built on it. Analytics shown to a "
-          "manager must also be honest: a dashboard that fills empty charts with plausible values cannot be told "
-          "apart from real data."),
-    ("p", "Our problem was therefore to build a multi-camera system that produces analytics only from measured person "
-          "tracks, keeps one identity per person across cameras where the evidence supports it, raises alerts with "
-          "evidence, protects its data and audit trail against tampering, and to measure each part on public "
-          "datasets with ground truth."),
+    ("p", "A person detector alone gives flickering boxes and double counts. A tracker fixes that within "
+          "one camera, but the shopper still becomes a new person on every camera they walk into. Store "
+          "cameras are mounted high, have low resolution and often overlap, so linking people by "
+          "appearance is error-prone, and one wrong merge corrupts every number built on it. Analytics "
+          "shown to a manager must also be honest: a dashboard that fills empty charts with plausible "
+          "values cannot be told apart from one that shows real data."),
+    ("p", "Our problem was therefore to build a multi-camera system that produces analytics only from "
+          "measured person tracks, keeps one identity per person across cameras where the evidence "
+          "supports it, raises alerts with evidence, protects its data and its audit trail against "
+          "tampering, and then to measure each part on public datasets with ground truth."),
 
     ("h2", "Aims and Objectives"),
-    ("p", "The aim in our FYP-I proposal was a secure, AI-driven multi-camera retail analytics platform with "
-          "cryptographic data integrity. Its objectives, which we kept for FYP-II, were:"),
+    ("p", "The aim in our FYP-I proposal was a secure, AI-driven multi-camera retail analytics platform "
+          "with cryptographic data integrity. Its objectives, which we kept for FYP-II, were:"),
     ("bullets", [
         "real-time person detection and multi-object tracking with YOLO and ByteTrack;",
         "global re-identification (Re-ID) with torchreid across camera feeds;",
         "a video synopsis engine for long footage;",
-        "vector search on pgvector with sub-100 ms retrieval;",
+        "vector search on pgvector with retrieval in under 100 ms;",
         "shelf engagement, crowd density and checkout analytics (queue, service time, throughput);",
         "fire and smoke detection with a custom-trained YOLO model;",
         "facial emotion recognition;",
-        "a security pipeline with keyed hashing and AES-256 encryption, and adversarial testing of the detector with ART;",
+        "a security pipeline with SHA-256 hashing for the audit trail and AES-256 encryption, and adversarial testing of the detector with the Adversarial Robustness Toolbox (ART);",
         "a React dashboard for all modules and the audit log.",
     ]),
+    ("p", "The proposal also fixed eleven success criteria, ten of them with a numeric target, for "
+          "example a detection mean average precision above 85 % or a search time under 100 ms. Chapter 4 lists them "
+          "and Chapter 7 reports what we measured for each one, including the targets we missed and the "
+          "one criterion we could not measure. In the implementation the plain SHA-256 chain of the "
+          "proposal became a keyed one (HMAC-SHA-256), because an unkeyed chain can be recomputed by "
+          "anyone who can edit the table."),
 
     ("h2", "Scope"),
-    ("p", "The system works on people and zones only. We have no product catalogue and no sales data, so the "
-          "proposal's \"top-selling products\" became \"most-engaged zones\", ranked by how many shoppers stop in a "
-          "zone and for how long. A virtual-cart module from an earlier prototype is switched off because its cart "
-          "events are simulated. Face recognition, watch lists, weapon and fall detection are out of scope. All "
-          "footage comes from public datasets and public CCTV clips played from files."),
+    ("p", "The system works on people and zones only. We have no product catalogue and no sales data, so "
+          "the proposal's \"top-selling products\" became \"most-engaged zones\", ranked by how many "
+          "shoppers stop in a zone and for how long. A virtual-cart module from an earlier prototype is "
+          "no longer shown in the interface because its cart events were simulated. Face recognition, "
+          "watch lists, weapon detection and fall detection are out of scope. All footage comes from "
+          "public datasets, one of which is a synthetic store, and from public CCTV clips played from "
+          "files; we did not record in a real shop, and we explain in "
+          "Chapter 8 what that means for our results."),
 
     ("h2", "From FYP-I to FYP-II"),
-    ("p", "At the end of FYP-I our prototype showed boxes and charts on every page, but when we checked it against the "
-          "success criteria in November 2026, many of those numbers turned out not to be real. Analytics routes "
-          "returned random values when they had no data, the emotion module labelled every face \"neutral\", boxes "
-          "from several models were merged into one person stream so that product and fire boxes were counted as "
-          "people, and the Re-ID model used ImageNet weights, which cannot tell people apart. An error in the frame "
-          "loop was caught and logged, so every frame was silently discarded."),
-    ("p", "We wrote these findings into a remediation plan and rebuilt the core around one rule: <b>no fake data</b>. "
-          "A module without a measurement returns \"no_data\" and the page shows an empty state; mock AI is disabled, "
-          "and a missing model disables only its own feature."),
+    ("p", "At the end of FYP-I our prototype showed boxes and charts on every page. When we checked it "
+          "against the success criteria in November 2026, many of those numbers turned out not to be real. "
+          "Analytics routes returned random values when they had no data. The emotion module labelled "
+          "every face \"neutral\". Boxes from several models were merged into one person stream, so "
+          "product and fire boxes were counted as people. The Re-ID model used ImageNet weights, which "
+          "cannot tell people apart. Worst of all, an error in the frame loop was caught and logged on "
+          "every frame, so every frame was silently discarded while the page kept showing the last "
+          "result."),
+    ("p", "None of this was visible in a demo, and that was the uncomfortable lesson. A dashboard that "
+          "always shows something looks finished. We wrote the findings into a remediation plan with seven "
+          "phases: stabilise the code, rebuild detection and tracking, do Re-ID properly, rebuild the "
+          "analytics on track events, evaluate against the proposal's criteria, make the security claims "
+          "true, and finally tests, demo and report. We then rebuilt the core around one rule: <b>no fake "
+          "data</b>. A module without a measurement returns \"no_data\" and the page shows an empty state. "
+          "Mock AI is disabled, and a missing model disables only its own feature."),
+
+    ("h2", "Contributions"),
+    ("p", "None of the models we use is our invention. What this project adds is the following."),
+    ("bullets", [
+        "<b>An integrated system.</b> One self-hosted application that joins detection, tracking, cross-camera Re-ID, zone analytics, alerts with encrypted evidence, video synopsis and search, and runs four 720p cameras on a single consumer GPU.",
+        "<b>A cautious identity decision.</b> Global IDs are assigned by Hungarian matching under camera topology rules, with crop quality filters and a per-camera threshold that calibrates itself from people who are visible together, so that it adapts to new footage without labels (Chapters 5 and 6).",
+        "<b>A Re-ID model adapted to shop CCTV.</b> OSNet-AIN fine-tuned on Market-1501 plus CAVIAR crops, with the demo sequences held out, and adopted only after it passed a rule we fixed before training.",
+        "<b>Integrity as a requirement.</b> A keyed, hash-chained audit log with a signed anchor, encrypted evidence bound to its file name, and a route policy that is proved by a test over the live route table.",
+        "<b>A repeatable evaluation.</b> One script per success criterion with frozen samples and recorded provenance. The measured results in Chapter 7 come from result files that these scripts regenerate, and the criteria we missed are reported as missed.",
+    ]),
 
     ("h2", "Report Organisation"),
-    ("p", "Chapter 2 reviews related work, Chapter 3 gives the requirements, Chapter 4 the design and Chapter 5 the "
-          "implementation. Chapter 6 reports testing and measured results, including missed targets, and Chapter 7 "
-          "concludes."),
-
-    # ─────────────────────────────────────────────────────────────────────
-    ("h1", "Related Work", True),
-    ("p", "OmniTrack AI combines several research areas. For each we summarise the work we relied on; Table "
-          "{tab:choices} at the end lists the resulting choices."),
-
-    ("h2", "Person Detection and Tracking"),
-    ("p", "YOLO (You Only Look Once) [@redmon2016] framed detection as a single regression from image to boxes, which made real-time "
-          "detection practical. The Ultralytics YOLOv8 and YOLO11 models [@ultralytics], trained on Common Objects in Context (COCO) [@coco], come "
-          "in several sizes so that accuracy can be traded for speed. People in CCTV frames are small, which is why we run the "
-          "detector at 960 pixels on the GPU instead of the default 640. Detectors are compared by average precision "
-          "at an intersection over union (IoU) of 0.5, written AP@0.5."),
-    ("p", "SORT [@sort] links detections with a Kalman filter and Hungarian matching, and DeepSORT [@deepsort] adds "
-          "an appearance embedding. ByteTrack [@bytetrack] showed that low-confidence boxes, which most trackers "
-          "discard, continue partly occluded tracks in a second association step; this only works if the detector "
-          "runs with a low threshold, a detail our FYP-I prototype got wrong. BoT-SORT [@botsort] adds camera-motion "
-          "compensation and an optional appearance cue. Tracking is scored with the multiple object tracking accuracy (MOTA) of the CLEAR MOT metrics [@clear], "
-          "the identity F1 score (IDF1) [@idf1] and higher order tracking accuracy (HOTA) [@hota], for which we used "
-          "TrackEval [@trackeval]."),
-
-    ("h2", "Person Re-identification"),
-    ("p", "Re-ID decides whether two crops show the same person. Market-1501 [@market] is the standard benchmark and "
-          "MSMT17 [@msmt] a larger, harder one; models are compared by Rank-1 accuracy, the share of queries whose "
-          "closest gallery image shows the same person. OSNet [@osnet] learns features at several scales in each block, and "
-          "OSNet-AIN [@osnetain] adds instance normalisation so that a model generalises better to unseen cameras; "
-          "both are in the torchreid library [@torchreid]. Training recipes usually combine a label-smoothed "
-          "classification loss [@labelsmooth] with a batch-hard triplet loss over P identities times K images "
-          "[@triplet; @bot]."),
-    ("p", "A live system must also decide consistently when two tracks are the same person. Assigning several new "
-          "tracks to known identities at once is an assignment problem that the Hungarian method [@kuhn] solves "
-          "optimally. Testing cross-camera linking needs identities that are consistent across cameras, as in the "
-          "EPFL sequences [@epfl] and NVIDIA's synthetic PhysicalAI-SmartSpaces store [@nvidia]; the CAVIAR "
-          "shopping-centre sequences [@caviar] have two synchronised views but label people per view."),
-
-    ("h2", "Vector Search"),
-    ("p", "FAISS [@faiss] is a common library for nearest-neighbour search, and hierarchical navigable small world "
-          "(HNSW) graphs [@hnsw] give high recall at "
-          "low latency. pgvector [@pgvector] adds a vector type with HNSW indexes to PostgreSQL. We chose it because "
-          "embeddings then live with the rest of the data, inside transactions and backups, with no extra service."),
-
-    ("h2", "Crowd Counting, Emotion and Demographics"),
-    ("p", "Counting by detection works when people are separated; in dense scenes occluded people are missed. "
-          "Density-map methods such as MCNN [@mcnn] and CSRNet [@csrnet] regress a density whose integral is the "
-          "count. The Mall dataset [@mall] has 2,000 frames of a shopping-centre camera with every head annotated."),
-    ("p", "FER-2013 [@fer2013] has 48 by 48 grey-scale faces with seven expressions; AffectNet [@affectnet] is a "
-          "larger in-the-wild set with eight. We use the HSEmotion models [@hsemotion], trained on AffectNet, and the "
-          "FairFace model [@fairface] for age band and gender. Such estimates are inaccurate on small CCTV faces and "
-          "may count as biometric processing that needs a legal basis [@gdpr], so we treat them as optional modules "
-          "and report their accuracy per group."),
-
-    ("h2", "Fire Detection and Video Synopsis"),
-    ("p", "Fire detection in surveillance video with convolutional neural networks (CNNs) is well studied [@muhammad]. D-Fire [@dfire] provides over "
-          "21,000 labelled fire and smoke images, and the FIRESENSE database [@firesense] contains fixed-camera fire videos. "
-          "Shop scenes add false alarms on red packaging and warm lighting, which we addressed with hard negatives "
-          "from SKU-110K [@sku110k] shelf images."),
-    ("p", "Video synopsis [@ravacha; @pritch] extracts each moving object as a space-time tube and shifts tubes in time "
-          "so that events from different moments play together over a static background. Objects are usually found "
-          "with background subtraction such as MOG2, a Gaussian mixture model [@mog2]. The reachable compression depends on how busy the "
-          "scene is."),
-
-    ("h2", "Security and Adversarial Attacks"),
-    ("p", "Schneier and Kelsey [@schneier] described audit logs in which each entry is chained to the previous one "
-          "with a keyed hash, so that past entries cannot be changed without the key; we use a keyed-hash message "
-          "authentication code over SHA-256 (HMAC-SHA256) [@hmac]. "
-          "Data at rest uses the Advanced Encryption Standard in Galois/Counter Mode (AES-GCM) [@gcm] with HMAC-based "
-          "key derivation (HKDF) [@hkdf], sessions use JSON Web Tokens [@jwt] and "
-          "passwords bcrypt [@bcrypt]. Detectors are vulnerable to crafted perturbations: the fast gradient sign "
-          "method (FGSM) [@fgsm] takes one gradient step and projected gradient descent (PGD) [@pgd] iterates. The Adversarial Robustness Toolbox (ART) [@art] implements both "
-          "and can wrap Ultralytics models, so we attacked the deployed detector itself."),
-    ("p", "Public shop footage with ground truth is rare; UCF-Crime [@ucfcrime] clips served as demo footage only."),
-
-    ("h2", "Summary"),
-    ("p", "None of these techniques is new. What we missed in the literature we read, and in our own prototype, "
-          "was the glue: when a track counts, when two tracks are the same person, how a threshold is calibrated on "
-          "unlabelled store footage, and how every displayed number is traced back to a measurement."),
-    ("table", "choices", "Building blocks used in OmniTrack AI",
-     ["Area", "Options considered", "Used", "Reason"],
-     [
-         ["Detection", "YOLOv8n, YOLO11s, YOLO11m, YOLO26n", "YOLO11m at 960 px (GPU), YOLO11s at 640 px (CPU)",
-          "Highest AP@0.5 on CAVIAR (Table {tab:det})"],
-         ["Tracking", "ByteTrack, BoT-SORT, BoT-SORT with Re-ID", "ByteTrack; BoT-SORT per feed",
-          "Best IDF1 on real CCTV and cheapest ({sec:trackeval})"],
-         ["Re-ID model", "OSNet x1.0, OSNet-AIN x1.0", "OSNet-AIN, fine-tuned by us",
-          "Designed for unseen cameras; fine-tuning improved store-domain accuracy ({sec:ft})"],
-         ["Identity decision", "Greedy nearest match, Hungarian", "Hungarian with topology and per-camera gates",
-          "Two new tracks cannot claim the same person"],
-         ["Vector store", "FAISS, pgvector", "pgvector HNSW (cosine)", "One transactional database, fast enough"],
-         ["Emotion", "FYP-I module (always \"neutral\"), HSEmotion", "HSEmotion EfficientNet-B0 (ONNX)",
-          "Trained 8-class model on ONNX Runtime"],
-         ["Fire", "Team YOLOv8n, fine-tuned YOLO11s", "YOLO11s with hard negatives",
-          "Fewer false alarms ({sec:fire})"],
-         ["Audit integrity", "SHA-256 chain, HMAC chain", "HMAC-SHA256 chain with signed anchor",
-          "Database users cannot recompute keyed hashes"],
-     ], [1.0, 1.5, 1.8, 1.9]),
+    ("p", "Chapter 2 reviews the research literature behind each module, with the published results we "
+          "later compare ourselves against. Chapter 3 surveys the commercial and open-source systems a "
+          "shop could use today. Chapter 4 gives the requirements and Chapter 5 the design. Chapter 6 "
+          "describes the implementation and walks through the most important pieces of code. Chapter 7 "
+          "reports testing and measured results for every success criterion. Chapter 8 discusses those "
+          "results against published work and existing products, together with the limits and the ethical "
+          "side of the system, and Chapter 9 concludes. The appendices hold the API reference, the "
+          "configuration reference, the database schema, the test catalogue, a user manual, installation "
+          "steps and the provenance of each evaluation result."),
 ]

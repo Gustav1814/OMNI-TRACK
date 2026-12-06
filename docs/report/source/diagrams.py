@@ -1,4 +1,5 @@
-"""Draw the report's own diagrams (architecture, pipeline, Re-ID flow, ER, audit chain).
+"""Draw the report's own diagrams (architecture, pipeline, Re-ID flow, ER, audit chain, use cases, deployment,
+state machines, alert sequence, token flow, evaluation flow, worker threads).
 
 Usage: python diagrams.py <out_dir>
 Black/grey boxes with one accent colour, 300 dpi PNG.
@@ -193,7 +194,7 @@ def reid_flow(out):
     box(ax, 0.66, 0.745, 0.31, 0.205, "Rejected crops", ["never embedded; counted by", "reason on the Journeys page:", "too_small, low_conf, aspect,", "edge, occluded"], fill="white", edge=GREY)
     arrow(ax, (x0 + bw, 0.80), (0.66, 0.84), color=GREY, ls="--")
     box(ax, 0.66, 0.40, 0.31, 0.30, "Per-camera gate", ["gate = max(T_match, q99 + 0.057)",
-                                                         "T_match = 0.72 (CAVIAR 1 % FAR)",
+                                                         "T_match = 0.72 (CAVIAR 1 % FAR + margin)",
                                                          "q99: 99th percentile similarity of",
                                                          "track pairs seen together in the",
                                                          "same frames (certainly different",
@@ -297,6 +298,225 @@ def audit_chain(out):
     save(fig, out, "fig_audit_chain.png")
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+def usecase(out):
+    from matplotlib.patches import Ellipse
+    fig, ax = canvas(7.2, 5.9, 1.0, 0.82)
+
+    def actor(x, y, name):
+        ax.add_patch(plt.Circle((x, y + 0.045), 0.014, fc="white", ec=DARK, lw=1.1))
+        ax.plot([x, x], [y + 0.031, y - 0.005], color=DARK, lw=1.1)
+        ax.plot([x - 0.02, x + 0.02], [y + 0.018, y + 0.018], color=DARK, lw=1.1)
+        ax.plot([x, x - 0.016], [y - 0.005, y - 0.035], color=DARK, lw=1.1)
+        ax.plot([x, x + 0.016], [y - 0.005, y - 0.035], color=DARK, lw=1.1)
+        ax.text(x, y - 0.05, name, ha="center", va="top", fontsize=9, fontweight="bold")
+
+    def uc(x, y, text, accent=False, w=0.27, h=0.058):
+        ax.add_patch(Ellipse((x, y), w, h, fc=ACCENT_FILL if accent else "white", ec=ACCENT if accent else DARK, lw=1.0))
+        ax.text(x, y, text, ha="center", va="center", fontsize=7.6)
+        return (x, y, w)
+
+    ax.add_patch(FancyBboxPatch((0.20, 0.02), 0.78, 0.78, boxstyle="round,pad=0,rounding_size=0.015", fc="white", ec=DARK, lw=1.2))
+    ax.text(0.59, 0.785, "OmniTrack AI", ha="center", va="top", fontsize=10, fontweight="bold")
+    actor(0.08, 0.66, "Viewer")
+    actor(0.08, 0.41, "Operator")
+    actor(0.08, 0.14, "Admin")
+    col1, col2 = 0.42, 0.78
+    v = [uc(col1, 0.72, "Watch live feeds"), uc(col2, 0.72, "Read floor analytics"),
+         uc(col1, 0.645, "Read alerts and evidence"), uc(col2, 0.645, "Trace a journey (UC-04)", True),
+         uc(col1, 0.57, "Find similar people"), uc(col2, 0.57, "Watch a synopsis"),
+         uc(col1, 0.495, "Export CSV / JSON"), uc(col2, 0.495, "Change own password")]
+    o = [uc(col1, 0.40, "Open cameras and zones"), uc(col2, 0.40, "Check pipeline health")]
+    a = [uc(col1, 0.30, "Add a feed (UC-01)", True), uc(col2, 0.30, "Draw a zone (UC-02)", True),
+         uc(col1, 0.225, "Acknowledge an alert (UC-03)", True), uc(col2, 0.225, "Calibrate the floor"),
+         uc(col1, 0.15, "Generate a synopsis"), uc(col2, 0.15, "Manage users and roles"),
+         uc(col1, 0.075, "Verify audit chain (UC-05)", True), uc(col2, 0.075, "Run adversarial test")]
+    for (x, y, w) in v[::2]:
+        ax.plot([0.105, x - w / 2], [0.66, y], color=GREY, lw=0.7)
+    for (x, y, w) in o[::2]:
+        ax.plot([0.105, x - w / 2], [0.41, y], color=GREY, lw=0.7)
+    for (x, y, w) in a[::2]:
+        ax.plot([0.105, x - w / 2], [0.14, y], color=GREY, lw=0.7)
+    for grp in (v, o, a):
+        for (x1, y1, w1), (x2, y2, w2) in zip(grp[::2], grp[1::2]):
+            ax.plot([x1 + w1 / 2, x2 - w2 / 2], [y1, y2], color=MID, lw=0.7)
+    arrow(ax, (0.035, 0.40), (0.035, 0.62), color=GREY, lw=0.9, style="-|>")
+    arrow(ax, (0.035, 0.13), (0.035, 0.37), color=GREY, lw=0.9, style="-|>")
+    ax.text(0.012, 0.47, "inherits", rotation=90, fontsize=6.8, color=GREY, va="center")
+    ax.text(0.012, 0.245, "inherits", rotation=90, fontsize=6.8, color=GREY, va="center")
+    for y in (0.447, 0.35):
+        ax.plot([0.22, 0.96], [y, y], color=MID, lw=0.8, ls="--")
+    save(fig, out, "fig_usecase.png")
+
+
+def deployment(out):
+    fig, ax = canvas(7.2, 4.3, 1.0, 0.60)
+    ax.add_patch(FancyBboxPatch((0.25, 0.03), 0.73, 0.54, boxstyle="round,pad=0,rounding_size=0.015", fc="white", ec=DARK, lw=1.3))
+    ax.text(0.615, 0.555, "Store PC  (Windows 11, Ryzen 5 5600, 16 GB RAM, RTX 3060 Ti 8 GB)", ha="center", va="top",
+            fontsize=9.3, fontweight="bold")
+    box(ax, 0.27, 0.30, 0.34, 0.20, "Backend process", ["Uvicorn + FastAPI, port 8000", "camera reader threads", "3 inference workers (CUDA)",
+                                                       "render pool, evidence worker"], accent=True, align="left", lsize=7.6)
+    box(ax, 0.27, 0.06, 0.34, 0.19, "Local disk", ["model_weight/ (YOLO, OSNet, ONNX)", "storage/evidence (encrypted)",
+                                                  "storage/security/audit_anchor.json", "backend/.env (secrets, not in git)"], align="left", lsize=7.4)
+    ax.add_patch(FancyBboxPatch((0.65, 0.06), 0.31, 0.44, boxstyle="round,pad=0,rounding_size=0.012", fc=LIGHT, ec=GREY, lw=1.0, ls="--"))
+    ax.text(0.805, 0.485, "Docker Desktop", ha="center", va="top", fontsize=8.8, fontweight="bold", color=GREY)
+    box(ax, 0.67, 0.27, 0.27, 0.16, "PostgreSQL 16", ["pgvector 0.8.6, port 5432", "8 Alembic migrations"], fill="white", lsize=7.6)
+    box(ax, 0.67, 0.08, 0.27, 0.15, "Redis", ["port 6379: rate limits,", "track event streams"], fill="white", lsize=7.6)
+    arrow(ax, (0.61, 0.42), (0.67, 0.37), style="<|-|>")
+    arrow(ax, (0.61, 0.33), (0.67, 0.17), style="<|-|>")
+    arrow(ax, (0.44, 0.30), (0.44, 0.25), style="<|-|>")
+    box(ax, 0.02, 0.38, 0.18, 0.15, "Cameras", ["RTSP / HTTP(S)", "or video files"], lsize=7.6)
+    box(ax, 0.02, 0.10, 0.18, 0.19, "Browser", ["React dashboard", "served by Vite,", "port 5173"], lsize=7.6)
+    arrow(ax, (0.20, 0.455), (0.27, 0.43), text="frames", toff=(0, 0.008))
+    arrow(ax, (0.20, 0.22), (0.27, 0.33), style="<|-|>", text="REST, WS, MJPEG", toff=(-0.005, -0.065))
+    save(fig, out, "fig_deployment.png")
+
+
+def state_machines(out):
+    fig, ax = canvas(7.2, 4.9, 1.0, 0.68)
+
+    def st(x, y, name, sub="", accent=False, w=0.16, h=0.075):
+        return box(ax, x, y, w, h, name, [sub] if sub else (), accent=accent, round_=0.03, lsize=6.8, tsize=8.6)
+
+    ax.text(0.02, 0.665, "(a) Track lifecycle (ai/tracker.py)", fontsize=9.5, fontweight="bold", va="top")
+    t = st(0.04, 0.50, "tentative", "not drawn or counted")
+    c = st(0.31, 0.50, "confirmed", "drawn, counted, Re-ID", True)
+    o = st(0.58, 0.50, "occluded", "kept in ByteTrack buffer")
+    l = st(0.82, 0.50, "lost", "state pruned")
+    ax.add_patch(plt.Circle((0.012, 0.5375), 0.007, fc=DARK, ec=DARK))
+    arrow(ax, (0.02, 0.5375), (0.04, 0.5375))
+    arrow(ax, (0.20, 0.5375), (0.31, 0.5375), text="3 matched\ndetections", toff=(0, 0.006), tsize=6.8)
+    arrow(ax, (0.47, 0.555), (0.58, 0.555), text="no match", toff=(0, 0.004), tsize=6.8)
+    arrow(ax, (0.58, 0.52), (0.47, 0.52), text="matched again", toff=(0, -0.034), tsize=6.8)
+    arrow(ax, (0.74, 0.5375), (0.82, 0.5375), text="3 s", toff=(0, 0.004), tsize=6.8)
+    arrow(ax, (0.12, 0.50), (0.88, 0.50), rad=0.28, color=GREY, ls="--", text="dropped before confirmation: no event", tpos=0.5,
+          toff=(0, -0.075), tsize=6.8)
+
+    ax.text(0.02, 0.33, "(b) Fire incident (analytics/definitions.py)", fontsize=9.5, fontweight="bold", va="top")
+    i = st(0.04, 0.14, "idle", "window of last 5 results")
+    a = st(0.40, 0.14, "active", "alert open, clip saved", True)
+    cl = st(0.76, 0.14, "cleared", "5 min cooldown", w=0.18)
+    ax.add_patch(plt.Circle((0.012, 0.1775), 0.007, fc=DARK, ec=DARK))
+    arrow(ax, (0.02, 0.1775), (0.04, 0.1775))
+    arrow(ax, (0.20, 0.1775), (0.40, 0.1775), text="3 of last 5 inferences hit\n(conf >= 0.5, area >= 0.05 %)", toff=(0, 0.006), tsize=6.8)
+    arrow(ax, (0.56, 0.1775), (0.76, 0.1775), text="no hit for 30 s", toff=(0, 0.006), tsize=6.8)
+    arrow(ax, (0.82, 0.14), (0.50, 0.14), rad=-0.3, color=ACCENT, text="hit rule again within 5 min: same incident reopened", toff=(0, -0.085),
+          tsize=6.8)
+    arrow(ax, (0.90, 0.215), (0.10, 0.215), rad=0.22, color=GREY, ls="--", text="later than 5 min: next trigger is a new incident", toff=(0, 0.062),
+          tsize=6.8)
+    save(fig, out, "fig_states.png")
+
+
+def seq_alert(out):
+    fig, ax = canvas(7.2, 5.4, 1.0, 0.75)
+    names = ["Camera\ntask", "Detect\nworker", "Tracker", "Zone\nengine", "Evidence\nrecorder", "Persister\n+ DB", "Browser"]
+    xs = [0.07 + i * 0.143 for i in range(len(names))]
+    for x, n in zip(xs, names):
+        box(ax, x - 0.058, 0.67, 0.116, 0.065, n, tsize=7.8, accent=(n.startswith("Zone")))
+        ax.plot([x, x], [0.67, 0.03], color=GREY, lw=0.8, ls=(0, (4, 3)))
+
+    def msg(i, j, y, text, dashed=False, color=DARK):
+        arrow(ax, (xs[i], y), (xs[j], y), ls="--" if dashed else "-", color=color, lw=1.0)
+        ax.text((xs[i] + xs[j]) / 2, y + 0.006, text, ha="center", va="bottom", fontsize=6.9, color=DARK,
+                bbox=dict(fc="white", ec="none", pad=0.5))
+
+    def note(i, y, text):
+        ax.text(xs[i] + 0.008, y, text, ha="left", va="center", fontsize=6.6, color=GREY)
+
+    msg(0, 1, 0.625, "newest frame")
+    msg(1, 0, 0.585, "person boxes (conf >= 0.1)", dashed=True)
+    msg(0, 2, 0.545, "boxes, timestamp")
+    msg(2, 0, 0.505, "confirmed tracks + events", dashed=True)
+    msg(0, 3, 0.465, "on_tracks(foot points)")
+    note(3, 0.43, "foot point inside the restricted\npolygon for 2 s: alert opens")
+    msg(3, 0, 0.385, "zone events + alert", dashed=True, color=ACCENT)
+    msg(0, 4, 0.345, "schedule_capture(alert, frame ring)")
+    msg(0, 5, 0.305, "queue events (flushed at 1 Hz)")
+    msg(0, 6, 0.265, "live result over WebSocket (4 Hz)")
+    note(4, 0.225, "waits 5 s post-roll")
+    msg(4, 5, 0.185, "encrypted snapshot, thumb, clip + rows")
+    msg(6, 5, 0.135, "GET /api/alerts, /api/evidence/{id}/file")
+    msg(5, 6, 0.09, "alert list; decrypted media", dashed=True)
+    msg(6, 5, 0.045, "POST /api/alerts/.../ack (admin)")
+    save(fig, out, "fig_seq_alert.png")
+
+
+def auth_flow(out):
+    fig, ax = canvas(7.2, 4.6, 1.0, 0.64)
+    names = ["Browser", "Rate limiter", "/api/auth", "users +\nrefresh_tokens", "Audit chain"]
+    xs = [0.09, 0.29, 0.50, 0.71, 0.91]
+    for x, n in zip(xs, names):
+        box(ax, x - 0.075, 0.565, 0.15, 0.06, n, tsize=7.8, accent=(n == "/api/auth"))
+        ax.plot([x, x], [0.565, 0.02], color=GREY, lw=0.8, ls=(0, (4, 3)))
+
+    def msg(i, j, y, text, dashed=False, color=DARK):
+        arrow(ax, (xs[i], y), (xs[j], y), ls="--" if dashed else "-", color=color, lw=1.0)
+        ax.text((xs[i] + xs[j]) / 2, y + 0.005, text, ha="center", va="bottom", fontsize=6.9,
+                bbox=dict(fc="white", ec="none", pad=0.5))
+
+    msg(0, 1, 0.525, "POST /login")
+    msg(1, 2, 0.49, "under 10 per minute per IP")
+    msg(2, 3, 0.455, "load user; lock check; bcrypt verify")
+    msg(2, 4, 0.42, "LOGIN or LOGIN_FAILED")
+    msg(2, 0, 0.385, "access JWT (15 min) + refresh JWT (7 days)", dashed=True)
+    ax.plot([0.02, 0.98], [0.355, 0.355], color=MID, lw=0.8)
+    msg(0, 2, 0.315, "POST /refresh (refresh token R1)")
+    msg(2, 3, 0.28, "revoke jti of R1; store R2 in the same family")
+    msg(2, 0, 0.245, "new access token + R2", dashed=True)
+    ax.plot([0.02, 0.98], [0.215, 0.215], color=MID, lw=0.8)
+    msg(0, 2, 0.175, "POST /refresh with R1 again (stolen copy)", color=ACCENT)
+    msg(2, 3, 0.14, "R1 already revoked: revoke whole family, bump token_version", color=ACCENT)
+    msg(2, 4, 0.105, "REFRESH_REUSE", color=ACCENT)
+    msg(2, 0, 0.07, "401: every session of the user is signed out", dashed=True, color=ACCENT)
+    save(fig, out, "fig_auth_flow.png")
+
+
+def eval_flow(out):
+    fig, ax = canvas(7.2, 2.9, 1.0, 0.40)
+    w, h, y = 0.165, 0.15, 0.20
+    xs = [0.015, 0.215, 0.415, 0.615, 0.82]
+    B = [box(ax, xs[0], y, w, h, "Public dataset", ["fetched at a pinned", "revision, sha256 checked"], lsize=6.9, tsize=8.4),
+         box(ax, xs[1], y, w, h, "Frozen manifest", ["eval/manifests/*.json", "item list + sha256"], lsize=6.9, tsize=8.4, accent=True),
+         box(ax, xs[2], y, w, h, "Eval script", ["runs the app's own", "model and code path"], lsize=6.9, tsize=8.4),
+         box(ax, xs[3], y, w, h, "Result JSON", ["value, target, pass/fail,", "model hash, GPU, commit"], lsize=6.9, tsize=8.4, accent=True),
+         box(ax, xs[4], y, w, h, "Consumers", ["", ""], lsize=6.9, tsize=8.4)]
+    for a, b in zip(xs[:-1], xs[1:]):
+        arrow(ax, (a + w, y + h / 2), (b, y + h / 2))
+    ax.text(xs[4] + w / 2, y + 0.062, "report figures\nGET /api/evaluation\nthis report", ha="center", va="center", fontsize=6.9, linespacing=1.3)
+    ax.text(0.5, 0.115, "A failed or skipped run writes no file, so a missing result is served as \"no_data\" and never as a number.",
+            ha="center", fontsize=7.8, color=DARK, bbox=dict(fc=LIGHT, ec=GREY, pad=4))
+    ax.text(0.5, 0.045, "criteria.json holds the proposal targets in one place; scripts read them and never redefine them.",
+            ha="center", fontsize=7.4, color=GREY)
+    save(fig, out, "fig_eval_flow.png")
+
+
+def workers(out):
+    fig, ax = canvas(7.2, 3.6, 1.0, 0.50)
+    for i in range(4):
+        box(ax, 0.02, 0.385 - i * 0.105, 0.17, 0.08, f"Camera task {i + 1}", ["asyncio, newest frame"], lsize=6.8, tsize=8.0)
+    box(ax, 0.30, 0.345, 0.30, 0.12, "Detect worker (CUDA stream 1)", ["waits up to 6 ms so all running cameras",
+                                                                       "share one batch; YOLO11m, half precision"], accent=True, lsize=7.0, tsize=8.4)
+    box(ax, 0.30, 0.19, 0.30, 0.12, "Embed worker (CUDA stream 2)", ["quality-gated crops of confirmed tracks;", "OSNet-AIN, 512-d embeddings"],
+        lsize=7.0, tsize=8.4)
+    box(ax, 0.30, 0.035, 0.30, 0.12, "Specialist worker (CUDA stream 3)", ["fire every 0.5 s, faces every 1 s, products",
+                                                                           "every 2 s; batched across cameras"], lsize=7.0, tsize=8.4)
+    for i in range(4):
+        yy = 0.425 - i * 0.105
+        arrow(ax, (0.19, yy), (0.30, 0.405), lw=0.9)
+        arrow(ax, (0.19, yy - 0.012), (0.30, 0.25), lw=0.6, color=GREY, ls="--")
+        arrow(ax, (0.19, yy - 0.024), (0.30, 0.095), lw=0.6, color=GREY, ls="--")
+    box(ax, 0.70, 0.345, 0.28, 0.12, "Render pool (2 threads)", ["draw, JPEG, record: only while", "a viewer watches the feed"], fill="white", lsize=7.0, tsize=8.4)
+    box(ax, 0.70, 0.19, 0.28, 0.12, "Dispatcher 4 Hz, persister 1 Hz", ["WebSocket results; events and", "embeddings to PostgreSQL"], fill="white",
+        lsize=7.0, tsize=8.4)
+    box(ax, 0.70, 0.035, 0.28, 0.12, "Evidence worker", ["bounded queue of 32 jobs;", "a full queue drops, never blocks"], fill="white", lsize=7.0, tsize=8.4)
+    arrow(ax, (0.60, 0.405), (0.70, 0.405))
+    arrow(ax, (0.60, 0.25), (0.70, 0.25))
+    arrow(ax, (0.60, 0.095), (0.70, 0.095))
+    ax.text(0.245, 0.485, "detect (solid): every frame", fontsize=6.6, color=DARK, ha="center")
+    ax.text(0.245, 0.012, "dashed: on a time cadence", fontsize=6.6, color=GREY, ha="center")
+    save(fig, out, "fig_workers.png")
+
+
 if __name__ == "__main__":
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
@@ -305,4 +525,11 @@ if __name__ == "__main__":
     reid_flow(out)
     er_diagram(out)
     audit_chain(out)
+    usecase(out)
+    deployment(out)
+    state_machines(out)
+    seq_alert(out)
+    auth_flow(out)
+    eval_flow(out)
+    workers(out)
     print("diagrams written to", out)

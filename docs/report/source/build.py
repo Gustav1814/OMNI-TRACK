@@ -19,7 +19,11 @@ tried and silently skipped when it does not exist.
 
 Markup inside text blocks:
     [@key] or [@a;@b]   IEEE citation, numbered by first appearance
-    {fig:key} {tab:key} figure / table number (e.g. 4.1)
+    {fig:key} {tab:key} {lst:key} figure / table / listing number (e.g. 4.1)
+    {sec:key}           "Section 4.2" for a heading that carries a key
+Block kinds (content.BLOCKS): h1 h2 h3 p bullets fig table code pagebreak refs. An h1 whose third item is a
+letter ("A") starts an appendix; a "code" block copies its lines from the repository file at build time, so
+a listing can never drift from the code.
     <b>..</b> <i>..</i> bold / italic
 """
 from __future__ import annotations
@@ -118,6 +122,21 @@ def add_field(paragraph, instr, placeholder=""):
     paragraph.add_run(placeholder)
     r = paragraph.add_run()
     r._r.append(fld("end"))
+    if instr.startswith("TOC"):
+        # Word leaves this paragraph's mark after the generated entries. Keep it 1 pt tall so that a
+        # list which fills its page does not push an empty line (and a blank page) after it.
+        pf = paragraph.paragraph_format
+        pf.space_before = pf.space_after = Pt(0)
+        pf.line_spacing = Pt(1)
+        ppr = paragraph._p.get_or_add_pPr()
+        rpr = ppr.find(qn("w:rPr"))
+        if rpr is None:
+            rpr = OxmlElement("w:rPr")
+            ppr.append(rpr)
+        for tag in ("w:sz", "w:szCs"):
+            e = OxmlElement(tag)
+            e.set(qn("w:val"), "2")
+            rpr.append(e)
 
 
 def page_number_format(section, fmt, start=None):
@@ -244,6 +263,30 @@ def setup_styles(doc):
         s.paragraph_format.space_before = Pt(4)
         s.paragraph_format.space_after = Pt(12) if name == "Figure Caption" else Pt(4)
     st["Table Caption"].paragraph_format.keep_with_next = True
+    lc = st.add_style("Listing Caption", WD_STYLE_TYPE.PARAGRAPH)
+    lc.base_style = normal
+    style_font(lc, "Times New Roman", 11)
+    lc.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    lc.paragraph_format.line_spacing = 1.15
+    lc.paragraph_format.space_before = Pt(8)
+    lc.paragraph_format.space_after = Pt(3)
+    lc.paragraph_format.keep_with_next = True
+    code = st.add_style("Code", WD_STYLE_TYPE.PARAGRAPH)
+    code.base_style = normal
+    style_font(code, "Consolas", 7.5)
+    code.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    code.paragraph_format.line_spacing = 1.0
+    code.paragraph_format.space_before = Pt(0)
+    code.paragraph_format.space_after = Pt(0)
+    code.paragraph_format.left_indent = Inches(0.08)
+    code.paragraph_format.right_indent = Inches(0.05)
+    code.paragraph_format.widow_control = False
+    ppr = code.element.get_or_add_pPr()
+    sh = OxmlElement("w:shd")
+    sh.set(qn("w:val"), "clear")
+    sh.set(qn("w:color"), "auto")
+    sh.set(qn("w:fill"), "F3F3F3")
+    ppr.append(sh)
     fn = st.add_style("Figure Note", WD_STYLE_TYPE.PARAGRAPH)
     fn.base_style = normal
     style_font(fn, "Times New Roman", 10, color=RGBColor(0x33, 0x33, 0x33))
@@ -300,6 +343,7 @@ class Ctx:
         self.cites: dict[str, int] = {}
         self.figs: dict[str, str] = {}
         self.tabs: dict[str, str] = {}
+        self.lsts: dict[str, str] = {}
         self.secs: dict[str, str] = {}
         self.tmp: Path = HERE / "out"
 
@@ -318,7 +362,8 @@ class Ctx:
         text = re.sub(r"\[(@[^\]]+)\]", lambda m: self.cite(m.group(1).split(";")), text)
         text = re.sub(r"\{fig:([\w-]+)\}", lambda m: self.figs[m.group(1)], text)
         text = re.sub(r"\{tab:([\w-]+)\}", lambda m: self.tabs[m.group(1)], text)
-        text = re.sub(r"\{sec:([\w-]+)\}", lambda m: "Section " + self.secs[m.group(1)], text)
+        text = re.sub(r"\{lst:([\w-]+)\}", lambda m: self.lsts[m.group(1)], text)
+        text = re.sub(r"\{sec:([\w-]+)\}", lambda m: self.secs[m.group(1)], text)
         return text
 
 
@@ -462,38 +507,58 @@ def approval(doc):
     doc.add_paragraph()
 
 
-def front_heading(doc, text):
+def front_heading(doc, text, new_page=False):
     p = doc.add_paragraph(style="Front Heading")
+    if new_page:
+        p.paragraph_format.page_break_before = True
     p.add_run(text)
     return p
 
 
 # ───────────────────────────── body blocks ─────────────────────────────
+def chapter_label(b, n):
+    """(label, next chapter count) for an h1 block: "3" for a chapter, "A" for an appendix, None if unnumbered."""
+    mark = b[2] if len(b) > 2 else False
+    if isinstance(mark, str):
+        return mark, n
+    if mark:
+        return str(n + 1), n + 1
+    return None, n
+
+
 def number_pass(ctx: Ctx):
-    ch = 0
-    nfig = ntab = 0
+    n = 0
+    ch = None
+    nfig = ntab = nlst = 0
     h2 = h3 = 0
     for b in C.BLOCKS:
         kind = b[0]
-        if kind == "h1" and b[2]:
-            ch += 1
-            nfig = ntab = 0
-            h2 = h3 = 0
+        if kind == "h1":
+            label, n = chapter_label(b, n)
+            if label is not None:
+                ch = label
+                nfig = ntab = nlst = 0
+                h2 = h3 = 0
+                if len(b) > 3:
+                    ctx.secs[b[3]] = ("Appendix " if isinstance(b[2], str) else "Chapter ") + ch
         elif kind == "h2":
             h2 += 1
             h3 = 0
             if len(b) > 2:
-                ctx.secs[b[2]] = f"{ch}.{h2}"
+                ctx.secs[b[2]] = f"Section {ch}.{h2}"
         elif kind == "h3":
             h3 += 1
             if len(b) > 2:
-                ctx.secs[b[2]] = f"{ch}.{h2}.{h3}"
+                ctx.secs[b[2]] = f"Section {ch}.{h2}.{h3}"
         elif kind == "fig":
             nfig += 1
             ctx.figs[b[1]] = f"{ch}.{nfig}"
         elif kind == "table":
             ntab += 1
             ctx.tabs[b[1]] = f"{ch}.{ntab}"
+        elif kind == "code":
+            nlst += 1
+            ctx.lsts[b[1]] = f"{ch}.{nlst}"
 
 
 def make_pair(a: Path, b: Path, out: Path) -> Path:
@@ -627,35 +692,97 @@ def add_table(doc, ctx, key, caption, header, rows, widths, font_size=10):
     sp.paragraph_format.line_spacing = 1.0
 
 
-def add_heading(doc, ctx, level, text, numbered, counters):
+def add_heading(doc, ctx, level, text, label, counters):
+    """counters = [chapter label or None, h2 count, h3 count]."""
     if level == 1:
-        if numbered:
-            counters[0] += 1
-            counters[1] = counters[2] = 0
-            label = f"{counters[0]}  {text}"
+        counters[0], counters[1], counters[2] = label, 0, 0
+        if label is None:
+            title = text
+        elif label.isdigit():
+            title = f"{label}  {text}"
         else:
-            label = text
+            title = f"Appendix {label}  {text}"
     elif level == 2:
         counters[1] += 1
         counters[2] = 0
-        label = f"{counters[0]}.{counters[1]}  {text}"
+        title = f"{counters[0]}.{counters[1]}  {text}"
     else:
         counters[2] += 1
-        label = f"{counters[0]}.{counters[1]}.{counters[2]}  {text}"
-    check_style(label, "heading")
-    doc.add_paragraph(label, style=f"Heading {level}")
+        title = f"{counters[0]}.{counters[1]}.{counters[2]}  {text}"
+    check_style(title, "heading")
+    doc.add_paragraph(title, style=f"Heading {level}")
+
+
+def read_code(repo: Path, rel: str, segments):
+    """Lines of ``rel`` between each (start, end) pair of marker substrings, inclusive, dedented together.
+
+    A marker is a substring of the first / last line wanted; the search for each segment starts where the
+    previous one ended. Segments are joined by a "# ..." line. Raises when a marker is missing, so a listing
+    breaks the build instead of silently showing stale code.
+    """
+    import textwrap
+    src = (repo / rel).read_text(encoding="utf-8").splitlines()
+    out, pos = [], 0
+    for k, (start, end) in enumerate(segments):
+        def hit(marker, line):  # "^text" = the whole line (trailing space ignored), else a substring
+            return line.rstrip() == marker[1:] if marker.startswith("^") else marker in line
+
+        i = next((n for n in range(pos, len(src)) if hit(start, src[n])), None)
+        if i is None:
+            raise ValueError(f"listing marker {start!r} not found in {rel}")
+        j = next((n for n in range(i, len(src)) if hit(end, src[n])), None)
+        if j is None:
+            raise ValueError(f"listing end marker {end!r} not found in {rel}")
+        chunk = textwrap.dedent("\n".join(src[i:j + 1])).splitlines()
+        if k:
+            out.append("# ...")
+        out += chunk
+        pos = j + 1
+    while out and not out[-1].strip():
+        out.pop()
+    return out
+
+
+def add_code(doc, ctx, key, rel, segments, caption, repo):
+    lines = read_code(repo, rel, segments)
+    text = ctx.resolve(caption)
+    check_style(text, f"listing caption {key}")
+    title, detail = split_caption(text)
+    cp = doc.add_paragraph(style="Listing Caption")
+    r = cp.add_run(f"Listing {ctx.lsts[key]}: ")
+    r.bold = True
+    add_rich(cp, title)
+    for n, line in enumerate(lines):
+        p = doc.add_paragraph(style="Code")
+        p.add_run(line if line else " ")
+        if n == 0:
+            p.paragraph_format.space_before = Pt(3)
+        if n < min(4, len(lines) - 1):  # the caption never sits alone at the foot of a page
+            p.paragraph_format.keep_with_next = True
+    dp = doc.add_paragraph(style="Figure Note")
+    dp.paragraph_format.space_before = Pt(3)
+    dp.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    dp.paragraph_format.left_indent = Inches(0.08)
+    add_rich(dp, (detail + " " if detail else "") + f"Source: {rel} ({len(lines)} lines shown).")
+    return len(lines)
 
 
 def body(doc, ctx, repo, shots, diagrams):
-    counters = [0, 0, 0]
+    counters = [None, 0, 0]
+    nchap = 0
+    code_lines = 0
     for b in C.BLOCKS:
         kind = b[0]
         if kind == "h1":
-            add_heading(doc, ctx, 1, b[1], b[2], counters)
+            label, nchap = chapter_label(b, nchap)
+            add_heading(doc, ctx, 1, b[1], label, counters)
         elif kind == "h2":
-            add_heading(doc, ctx, 2, b[1], True, counters)
+            add_heading(doc, ctx, 2, b[1], None, counters)
         elif kind == "h3":
-            add_heading(doc, ctx, 3, b[1], True, counters)
+            add_heading(doc, ctx, 3, b[1], None, counters)
+        elif kind == "code":
+            _, key, rel, segments, caption = b[:5]
+            code_lines += add_code(doc, ctx, key, rel, segments, caption, repo)
         elif kind == "p":
             text = ctx.resolve(b[1])
             check_style(text, "paragraph")
@@ -678,7 +805,7 @@ def body(doc, ctx, repo, shots, diagrams):
         elif kind == "pagebreak":
             doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
         elif kind == "refs":
-            add_heading(doc, ctx, 1, "References", False, counters)
+            add_heading(doc, ctx, 1, "References", None, counters)
             order = sorted(ctx.cites.items(), key=lambda kv: kv[1])
             unused = [k for k in C.REFS if k not in ctx.cites]
             if unused:
@@ -690,6 +817,7 @@ def body(doc, ctx, repo, shots, diagrams):
                 p.paragraph_format.tab_stops.add_tab_stop(Inches(0.45))
         else:
             raise ValueError(kind)
+    print("listing lines:", code_lines)
 
 
 # ───────────────────────────── main ─────────────────────────────
@@ -753,15 +881,31 @@ def main():
     run_font(p.add_run("Page"), "Georgia", 12, bold=True)
     p = doc.add_paragraph()
     add_field(p, 'TOC \\o "1-2" \\h \\z \\u', "Right-click and choose Update Field to build the table of contents.")
-    doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
-    front_heading(doc, "List of Figures")
+    front_heading(doc, "List of Figures", True)
     p = doc.add_paragraph()
     add_field(p, 'TOC \\h \\z \\t "Figure Caption,3"', "Update this field to list the figures.")
-    lt = front_heading(doc, "List of Tables")  # same page as the figures: both lists are short
-    lt.paragraph_format.space_before = Pt(6)
-    lt.paragraph_format.keep_with_next = True
+    front_heading(doc, "List of Tables", True)
     p = doc.add_paragraph()
     add_field(p, 'TOC \\h \\z \\t "Table Caption,3"', "Update this field to list the tables.")
+    if ctx.lsts:
+        front_heading(doc, "List of Listings", True)
+        p = doc.add_paragraph()
+        add_field(p, 'TOC \\h \\z \\t "Listing Caption,3"', "Update this field to list the code listings.")
+    if getattr(C, "ABBREVIATIONS", None):
+        front_heading(doc, "List of Abbreviations", True)
+        t = doc.add_table(rows=len(C.ABBREVIATIONS), cols=2)
+        no_borders(t)
+        t.autofit = False
+        for i, (ab, meaning) in enumerate(sorted(C.ABBREVIATIONS, key=lambda x: x[0].lower())):
+            for j, (txt, w) in enumerate(((ab, 1.25), (meaning, TEXT_W_IN - 1.25))):
+                c = t.cell(i, j)
+                c.width = Inches(w)
+                cp = c.paragraphs[0]
+                cp.alignment = WD_ALIGN_PARAGRAPH.LEFT
+                cp.paragraph_format.space_after = Pt(1)
+                cp.paragraph_format.line_spacing = 1.15
+                rr = cp.add_run(txt)
+                run_font(rr, "Times New Roman", 11, bold=(j == 0))
 
     # Section 3: chapters, arabic numbers from 1
     s3 = doc.add_section(WD_SECTION.NEW_PAGE)
@@ -782,7 +926,8 @@ def main():
     core.subject = "Final Year Project II report, FAST-NUCES Karachi"
     out.parent.mkdir(parents=True, exist_ok=True)
     doc.save(str(out))
-    print("figures:", len(ctx.figs), "tables:", len(ctx.tabs), "references:", len(ctx.cites))
+    print("figures:", len(ctx.figs), "tables:", len(ctx.tabs), "listings:", len(ctx.lsts),
+          "references:", len(ctx.cites))
     print("wrote", out)
 
 

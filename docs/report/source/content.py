@@ -3,10 +3,16 @@
 Every number in the chapters comes from docs/EVALUATION.md or eval/results/*.json
 (the figures from docs/report/FIGURES.md, which is generated from those files).
 """
-from ch_intro import BLOCKS as CH1_2
-from ch_req_design import BLOCKS as CH3_4
-from ch_impl import BLOCKS as CH5
-from ch_eval import BLOCKS as CH6_7
+from ch_intro import BLOCKS as CH1
+from ch_lit import BLOCKS as CH2
+from ch_market import BLOCKS as CH3
+from ch_req import BLOCKS as CH4
+from ch_design import BLOCKS as CH5
+from ch_impl import BLOCKS as CH6
+from ch_eval import BLOCKS as CH7
+from ch_discuss import BLOCKS as CH8_9
+from ch_appx import BLOCKS as APPX
+import refs_extra
 
 TITLE = ("OMNITRACK AI: A SECURE AI-DRIVEN SUITE FOR MULTI-CAMERA RETAIL ANALYTICS AND BEHAVIORAL INTEGRITY")
 SUPERVISOR = "Dr. Shahbaz Siddiqui"
@@ -17,7 +23,7 @@ MONTH_YEAR = "December 2026"
 SUBMISSION_DATE = "December ___, 2026"
 
 ABSTRACT = [
-    "Most shops already record their floor with several CCTV cameras, but the footage is watched only after "
+    "Most shops record their floor with several CCTV cameras, but the footage is watched only after "
     "something goes wrong. OmniTrack AI is our attempt to turn those feeds into numbers a store manager can act on, "
     "while keeping the data trustworthy. The system detects people with a YOLO11 detector, follows them on each "
     "camera with ByteTrack, and links the same person across cameras with an OSNet-AIN re-identification model that "
@@ -30,8 +36,8 @@ ABSTRACT = [
     "dashboard. One rule runs through the whole project: when there is no data, the interface says so instead of "
     "showing an estimate.",
     "We measured every success criterion from our proposal with scripts that freeze their datasets and record the "
-    "hardware and model used. On a PC with an RTX 3060 Ti, person detection reaches an AP@0.5 of 0.8734 on CAVIAR, "
-    "Re-ID Rank-1 is 0.7007 on Market-1501, a top-10 search over 100,000 embeddings takes 4.06 ms at the 95th "
+    "hardware and model used. On an RTX 3060 Ti PC, person detection reaches an AP@0.5 of 0.8734 on CAVIAR, "
+    "the stock Re-ID model reaches Rank-1 0.7007 on Market-1501, a top-10 search over 100,000 embeddings takes 4.06 ms at the 95th "
     "percentile, and the slowest of four 720p cameras runs at 20.6 frames per second. The audit chain detected all "
     "700 tampering attempts. Four criteria were missed and we report them as measured: crowd-level accuracy (0.144), "
     "emotion accuracy (0.5599), synopsis compression (4.38x) and the fire false-positive rate (0.060). Checkout "
@@ -54,7 +60,7 @@ REFS = {
     "trackeval": 'J. Luiten and A. Hoffhues, "TrackEval," 2020. [Online]. Available: https://github.com/JonathonLuiten/TrackEval',
     "market": 'L. Zheng, L. Shen, L. Tian, S. Wang, J. Wang, and Q. Tian, "Scalable person re-identification: A benchmark," in <i>Proc. IEEE Int. Conf. Computer Vision (ICCV)</i>, 2015, pp. 1116–1124.',
     "msmt": 'L. Wei, S. Zhang, W. Gao, and Q. Tian, "Person transfer GAN to bridge domain gap for person re-identification," in <i>Proc. IEEE/CVF Conf. Computer Vision and Pattern Recognition (CVPR)</i>, 2018, pp. 79–88.',
-    "osnet": 'K. Zhou, Y. Yang, A. Cavallaro, and T. Xiang, "Omni-scale feature learning for person re-identification," in <i>Proc. IEEE/CVF Int. Conf. Computer Vision (ICCV)</i>, 2019, pp. 3702–3712.',
+    "osnet": 'K. Zhou, Y. Yang, A. Cavallaro, and T. Xiang, "Omni-scale feature learning for person re-identification," in <i>Proc. IEEE/CVF Int. Conf. Computer Vision (ICCV)</i>, 2019, pp. 3701–3711.',
     "osnetain": 'K. Zhou, Y. Yang, A. Cavallaro, and T. Xiang, "Learning generalisable omni-scale representations for person re-identification," <i>IEEE Trans. Pattern Analysis and Machine Intelligence</i>, vol. 44, no. 9, pp. 5056–5069, 2022.',
     "torchreid": 'K. Zhou and T. Xiang, "Torchreid: A library for deep learning person re-identification in PyTorch," arXiv:1910.10093, 2019.',
     "bot": 'H. Luo, Y. Gu, X. Liao, S. Lai, and W. Jiang, "Bag of tricks and a strong baseline for deep person re-identification," in <i>Proc. IEEE/CVF Conf. Computer Vision and Pattern Recognition Workshops (CVPRW)</i>, 2019, pp. 1487–1495.',
@@ -63,7 +69,7 @@ REFS = {
     "kuhn": 'H. W. Kuhn, "The Hungarian method for the assignment problem," <i>Naval Research Logistics Quarterly</i>, vol. 2, no. 1–2, pp. 83–97, 1955.',
     "epfl": 'F. Fleuret, J. Berclaz, R. Lengagne, and P. Fua, "Multicamera people tracking with a probabilistic occupancy map," <i>IEEE Trans. Pattern Analysis and Machine Intelligence</i>, vol. 30, no. 2, pp. 267–282, 2008.',
     "nvidia": 'NVIDIA, "Physical AI Smart Spaces dataset (nvidia/PhysicalAI-SmartSpaces)," Hugging Face. [Online]. Available: https://huggingface.co/datasets/nvidia/PhysicalAI-SmartSpaces (accessed Nov. 2026).',
-    "caviar": 'EC Funded CAVIAR project/IST 2001 37540, "CAVIAR test case scenarios." [Online]. Available: http://homepages.inf.ed.ac.uk/rbf/CAVIAR/ (accessed Nov. 2026).',
+    "caviar": 'EC Funded CAVIAR project/IST 2001 37540, "CAVIAR test case scenarios." [Online]. Available: https://homepages.inf.ed.ac.uk/rbf/CAVIAR/ (accessed Nov. 2026).',
     "faiss": 'J. Johnson, M. Douze, and H. Jégou, "Billion-scale similarity search with GPUs," <i>IEEE Trans. Big Data</i>, vol. 7, no. 3, pp. 535–547, 2021.',
     "hnsw": 'Y. A. Malkov and D. A. Yashunin, "Efficient and robust approximate nearest neighbor search using hierarchical navigable small world graphs," <i>IEEE Trans. Pattern Analysis and Machine Intelligence</i>, vol. 42, no. 4, pp. 824–836, 2020.',
     "pgvector": 'A. Kane, "pgvector: Open-source vector similarity search for Postgres." [Online]. Available: https://github.com/pgvector/pgvector',
@@ -77,7 +83,7 @@ REFS = {
     "dfire": 'P. V. A. B. de Venâncio, A. C. Lisboa, and A. V. Barbosa, "An automatic fire detection system based on deep convolutional neural networks for low-power, resource-constrained devices," <i>Neural Computing and Applications</i>, vol. 34, no. 18, pp. 15349–15368, 2022, doi: 10.1007/s00521-022-07467-z.',
     "muhammad": 'K. Muhammad, J. Ahmad, I. Mehmood, S. Rho, and S. W. Baik, "Convolutional neural networks based fire detection in surveillance videos," <i>IEEE Access</i>, vol. 6, pp. 18174–18183, 2018.',
     "firesense": 'N. Grammalidis, K. Dimitropoulos, and E. Cetin, "FIRESENSE database of videos for flame and smoke detection," Zenodo, 2017, doi: 10.5281/zenodo.836749.',
-    "sku110k": 'E. Goldman, R. Herzig, A. Eisenschtat, J. Goldberger, and T. Hassner, "Precise detection in densely packed scenes," in <i>Proc. IEEE/CVF Conf. Computer Vision and Pattern Recognition (CVPR)</i>, 2019, pp. 5227–5236.',
+    "sku110k": 'E. Goldman, R. Herzig, A. Eisenschtat, J. Goldberger, and T. Hassner, "Precise detection in densely packed scenes," in <i>Proc. IEEE/CVF Conf. Computer Vision and Pattern Recognition (CVPR)</i>, 2019, pp. 5222–5231.',
     "ravacha": 'A. Rav-Acha, Y. Pritch, and S. Peleg, "Making a long video short: Dynamic video synopsis," in <i>Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)</i>, 2006, vol. 1, pp. 435–441.',
     "pritch": 'Y. Pritch, A. Rav-Acha, and S. Peleg, "Nonchronological video synopsis and indexing," <i>IEEE Trans. Pattern Analysis and Machine Intelligence</i>, vol. 30, no. 11, pp. 1971–1984, 2008.',
     "mog2": 'Z. Zivkovic, "Improved adaptive Gaussian mixture model for background subtraction," in <i>Proc. 17th Int. Conf. Pattern Recognition (ICPR)</i>, 2004, vol. 2, pp. 28–31.',
@@ -87,7 +93,7 @@ REFS = {
     "gcm": 'M. Dworkin, "Recommendation for block cipher modes of operation: Galois/Counter Mode (GCM) and GMAC," NIST Special Publication 800-38D, Nov. 2007.',
     "hkdf": 'H. Krawczyk and P. Eronen, "HMAC-based extract-and-expand key derivation function (HKDF)," RFC 5869, IETF, May 2010.',
     "jwt": 'M. Jones, J. Bradley, and N. Sakimura, "JSON Web Token (JWT)," RFC 7519, IETF, May 2015.',
-    "bcrypt": 'N. Provos and D. Mazières, "A future-adaptable password scheme," in <i>Proc. USENIX Annual Technical Conf., FREENIX Track</i>, 1999, pp. 81–91.',
+    "bcrypt": 'N. Provos and D. Mazières, "A future-adaptable password scheme," in <i>Proc. USENIX Annual Technical Conf., FREENIX Track</i>, 1999, pp. 81–92.',
     "fgsm": 'I. J. Goodfellow, J. Shlens, and C. Szegedy, "Explaining and harnessing adversarial examples," in <i>Proc. Int. Conf. Learning Representations (ICLR)</i>, 2015.',
     "pgd": 'A. Madry, A. Makelov, L. Schmidt, D. Tsipras, and A. Vladu, "Towards deep learning models resistant to adversarial attacks," in <i>Proc. Int. Conf. Learning Representations (ICLR)</i>, 2018.',
     "art": 'M.-I. Nicolae et al., "Adversarial Robustness Toolbox v1.0.0," arXiv:1807.01069, 2018.',
@@ -97,4 +103,7 @@ REFS = {
     "gdpr": '"Regulation (EU) 2016/679 of the European Parliament and of the Council (General Data Protection Regulation)," <i>Official Journal of the European Union</i>, L 119, 2016.',
 }
 
-BLOCKS = CH1_2 + CH3_4 + CH5 + CH6_7 + [("refs",)]
+REFS.update(refs_extra.REFS)
+ABBREVIATIONS = refs_extra.ABBREVIATIONS
+
+BLOCKS = CH1 + CH2 + CH3 + CH4 + CH5 + CH6 + CH7 + CH8_9 + [("refs",)] + APPX

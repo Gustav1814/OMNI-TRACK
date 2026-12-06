@@ -1,85 +1,11 @@
-"""Chapter 3 (Requirements) and Chapter 4 (Design)."""
+"""Chapter 5 (Design)."""
 
 BLOCKS = [
-    ("h1", "Requirements", True),
-    ("p", "The requirements come from the FYP-I proposal, from the product specification we wrote at the start of "
-          "FYP-II, which asked for every page what decision a manager would make from it, and from the problems found "
-          "in the remediation review. Features of the specification that we did not build, such as e-mail digests, "
-          "are left out."),
-
-    ("h2", "Users and Roles"),
-    ("p", "The specification describes owners, managers, floor staff, security staff and administrators; the system "
-          "implements three roles. An <i>admin</i> can change anything and is the only role allowed to make "
-          "write requests to the API; an <i>operator</i> can also open the camera and zone setup pages; a "
-          "<i>viewer</i> can read every dashboard. The first registered account becomes the admin, after which "
-          "public registration closes."),
-
-    ("h2", "Functional Requirements"),
-    ("p", "Table {tab:fr} lists the functional requirements and where each is implemented."),
-    ("table", "fr", "Functional requirements",
-     ["ID", "Requirement", "Implemented in"],
-     [
-         ["FR-01", "Add a camera from an RTSP/HTTP(S) URL, webcam or file; loop a file as a live feed.", "Live feeds"],
-         ["FR-02", "Detect and track people; draw and count only confirmed tracks.", "Pipeline, tracker"],
-         ["FR-03", "Keep one global ID per person across cameras and restarts.", "Track coordinator"],
-         ["FR-04", "Show a person's journey and find similar people.", "Journeys"],
-         ["FR-05", "Draw crowd, shelf, queue, counter, entry-line and restricted zones.", "Cameras & zones"],
-         ["FR-06", "Compute occupancy, crowd level, dwell, attention, queue wait, service time, abandonment, entries and a heatmap.", "Zone engine; Floor"],
-         ["FR-07", "Raise and acknowledge fire, intrusion, crowd, queue and dwell-overrun alerts.", "Incidents"],
-         ["FR-08", "Store an encrypted snapshot and clip for each alert.", "Evidence recorder"],
-         ["FR-09", "Run fire, product and face models only on feeds that select them.", "Per-feed specialists"],
-         ["FR-10", "Optional emotion, age band and gender per zone, with minimum samples.", "Shoppers"],
-         ["FR-11", "Generate a video synopsis and report the compression reached.", "Highlights"],
-         ["FR-12", "Export data as CSV, JSON or ZIP.", "/api/export"],
-         ["FR-13", "Sign in and out, change password, lockout, role-based access.", "/api/auth"],
-         ["FR-14", "Tamper-evident log of logins and admin actions, verified on demand.", "Activity log"],
-         ["FR-15", "Serve each criterion's measured result, or \"Not measured\".", "/api/evaluation"],
-         ["FR-16", "Floor calibration from clicked points; fusion of overlapping cameras.", "Floor calibration"],
-         ["FR-17", "Per-camera health: FPS, errors, stage latency.", "/api/pipeline/health"],
-     ], [0.6, 4.1, 1.5]),
-
-    ("h2", "Non-Functional Requirements"),
-    ("table", "nfr", "Non-functional requirements",
-     ["ID", "Requirement"],
-     [
-         ["NFR-01", "Accuracy: each module meets its Table {tab:criteria} target on public data with ground truth."],
-         ["NFR-02", "Performance: at least 20 frames per second (FPS) per camera with four 720p cameras on the demo PC; person search under 100 ms."],
-         ["NFR-03", "Honesty: no random or placeholder values; no data returns \"no_data\" and an empty state."],
-         ["NFR-04", "Fault isolation: a failing camera or a missing model affects only its own feature."],
-         ["NFR-05", "Security: no weak secrets; short-lived tokens; admin-only writes; rate limits; lockout."],
-         ["NFR-06", "Privacy: Re-ID by body, not face; no face crops stored; encrypted evidence; retention limits."],
-         ["NFR-07", "Reproducibility: results record model and data hashes, hardware, thresholds and commit."],
-         ["NFR-08", "Portability: runs on CPU or NVIDIA GPU; only PostgreSQL and Redis run in Docker."],
-     ], [0.7, 5.5]),
-
-    ("h2", "Success Criteria"),
-    ("p", "The proposal fixed eleven success criteria. Table {tab:criteria} repeats them with the script we used to "
-          "measure each one. Ten have a numeric target; the adversarial criterion asks for documented resilience, so "
-          "it has no pass or fail. The false-positive rate (FPR) is the share of fire-free images on which the model "
-          "reports fire."),
-    ("table", "criteria", "Success criteria from the FYP-I proposal",
-     ["Criterion", "Target", "Measured with"],
-     [
-         ["Person detection", "> 85 % AP@0.5", "eval/detect.py, CAVIAR (both views)"],
-         ["Re-ID accuracy", "> 70 % Rank-1", "eval/reid.py, Market-1501"],
-         ["Search latency", "< 100 ms", "eval/search_latency.py, 100,000 embeddings"],
-         ["Integrity verification", "100 % tamper detection", "eval/audit_chain.py, 7 attack types"],
-         ["Fire and smoke", "> 90 % precision, < 5 % FPR", "eval/fire.py, D-Fire test subset"],
-         ["Crowd classification", "> 85 % accuracy", "eval/crowd.py, Mall"],
-         ["Emotion recognition", "> 70 % accuracy", "eval/emotion.py, FER-2013"],
-         ["Video synopsis", "≥ 10x compression", "eval/synopsis.py, CAVIAR corridor"],
-         ["Throughput", "≥ 20 FPS per camera", "eval/throughput.py, 4 live 720p feeds"],
-         ["Checkout metrics", "Queue length ±1 person", "eval/checkout.py (needs annotations)"],
-         ["Adversarial robustness", "Documented", "eval/adversarial.py, ART on COCO"],
-     ], [1.6, 1.9, 2.7]),
-
-    ("h2", "Constraints"),
-    ("p", "Besides the scope limits of Chapter 1, the development laptop has no GPU and little free memory, so "
-          "training and every GPU measurement ran on a separate PC (Ryzen 5 5600, 16 GB RAM, RTX 3060 Ti 8 GB). Faces "
-          "in public datasets are used only for evaluation; the product never identifies anyone by face."),
-
-    # ─────────────────────────────────────────────────────────────────────
-    ("h1", "Design", True),
+    ("h1", "Design", True, "design"),
+    ("p", "This chapter describes how the system is put together and why. Most of the decisions in it were made "
+          "twice: once in FYP-I, quickly, and again in FYP-II after we had seen what the first version did wrong. "
+          "Where a decision replaced an earlier one we say so, because the reason for the second choice is usually "
+          "the failure of the first."),
     ("h2", "System Architecture"),
     ("p", "Figure {fig:arch} shows the architecture. A React single-page application talks to a FastAPI backend over "
           "REST, WebSockets for live updates, and Motion JPEG (MJPEG) for annotated video. Every request passes middleware for "
@@ -94,6 +20,13 @@ BLOCKS = [
           "serialisation cost and moving parts on a single PC without adding capacity. Work is instead separated by "
           "thread: camera reading, inference and rendering run on their own threads, and the asyncio event loop only "
           "does input and output."),
+    ("p", "Figure {fig:deploy} shows how this is deployed. Everything runs on one PC in the shop. The backend and "
+          "the dashboard's development server run directly on the machine, and only PostgreSQL and Redis run in "
+          "Docker containers, so that the GPU is used without a container runtime and the database can be reset "
+          "without touching the application. Model weights, encrypted evidence, the audit anchor and the secrets "
+          "file all stay on the local disk; nothing is sent to a cloud service."),
+    ("fig", "deploy", ("diag", "fig_deployment.png"),
+     "Deployment on a single store PC. Only the database and Redis run in Docker.", 5.6, 3.4),
 
     ("h2", "Design Principles"),
     ("p", "Four rules from the remediation review shaped the rest of the design. First, one person detector feeds one "
@@ -102,7 +35,7 @@ BLOCKS = [
           "matched detections, and tentative tracks are never drawn, counted, re-identified or analysed. Third, every "
           "analytic has a written definition as a small pure function with documented parameters (Table {tab:defs}). "
           "Fourth, there is no fake data: no data gives an empty state, a missing model disables its feature, and the "
-          "evaluation API reports \"Not measured\" when a result file is missing."),
+          "evaluation API answers with the status \"no_data\" and null values when a result file is missing."),
 
     ("h2", "Per-Camera Processing Pipeline"),
     ("p", "Figure {fig:pipe} shows the data flow for one frame. A reader thread per camera decodes at the processing rate and keeps "
@@ -115,6 +48,13 @@ BLOCKS = [
           "whose embeddings are computed off the frame loop, and to the zone engine. On a GPU, detection, embedding "
           "and specialists run on three worker threads with their own CUDA streams; on a CPU they share one worker "
           "with priorities."),
+    ("fig", "states", ("diag", "fig_states.png"),
+     "State machines for a track and for a fire incident. (a) A track is drawn, counted and re-identified only while confirmed. (b) A fire alert needs three hits in five inferences and reopens the same incident inside the cooldown.", 5.8, 4.0),
+    ("p", "The lifecycle in Figure {fig:states}(a) is the single most important fix of FYP-II. In FYP-I every "
+          "detection was drawn and counted the moment it appeared, so a reflection that the detector fired on "
+          "for one frame became a customer. Requiring three matched detections removes those, at the cost of "
+          "about half a second before a real person is counted at the default rate. We accepted that delay "
+          "everywhere, including in the tracking evaluation, where it counts against us ({sec:trackeval})."),
     ("p", "Specialists run on a time cadence (fire every 0.5 s, faces every 1 s and only when people are present) and "
           "only on feeds where an operator selected them. We made fire watch a per-feed choice after the first fire "
           "model raised alarms on shelves of red packaging: a camera pointed at a till has no reason to run it, and "
@@ -131,7 +71,7 @@ BLOCKS = [
           "no other person by an IoU of 0.3 or more; one bad crop can merge two people. A track's feature is the "
           "normalised mean of its five best crop embeddings, ready at five crops or at two crops after three seconds."),
     ("fig", "reid", ("diag", "fig_reid_flow.png"),
-     "How a confirmed track receives a global identity. Thresholds are the shipped defaults.", 4.6, 4.2),
+     "How a confirmed track receives a global identity. Thresholds are those of the demonstration configuration (Appendix B).", 4.6, 4.2),
     ("p", "<b>Assignment.</b> All ready tracklets are matched at once to candidate identities with the Hungarian "
           "method [@kuhn], cost one minus cosine similarity. A pair is feasible only if the similarity reaches the "
           "camera's gate and the topology allows the move inside the transit window configured for that camera "
@@ -169,7 +109,7 @@ BLOCKS = [
          ["Wait, service, abandonment", "Wait = queue entry to counter entry (paired by lane); service = time at the counter; abandoned = left the queue and no counter within 10 s."],
          ["Entry-line count", "Foot point crosses the line by a margin; direction from the line's \"in\" side."],
          ["Restricted area", "Inside for 2 s raises one intrusion alert; the same person on a new track does not re-alert."],
-         ["Dwell overrun", "Optional per-zone threshold; one alert per global ID."],
+         ["Dwell overrun", "Optional per-zone threshold; one alert per visit, and the same global ID alerts again only after 60 s out of the zone."],
          ["Heatmap", "Foot points on a 48 x 27 grid weighted by seconds present, per minute."],
          ["Store vibe", "Weighted mean of measured parts only: occupancy 0.30, flow 0.25, engagement 0.25, sentiment 0.20; missing parts dropped."],
      ], [1.6, 4.6]),
@@ -185,8 +125,16 @@ BLOCKS = [
           "minutes of clearing reopens it. Only boxes that could count towards an alarm are drawn, so warm lights "
           "below the threshold never look like fire to an operator."),
 
+    ("p", "Figure {fig:seq} follows one restricted-area alert from the frame that causes it to the acknowledgement. "
+          "Two details in it are deliberate. The evidence job is handed to a separate worker and the camera task "
+          "does not wait for it, because writing and encrypting a clip takes far longer than a frame interval. "
+          "And the alert reaches the browser over the WebSocket before its evidence exists, so the page shows "
+          "the alert at once and the snapshot a few seconds later."),
+    ("fig", "seq", ("diag", "fig_seq_alert.png"),
+     "Sequence of one restricted-area alert, from frame to acknowledgement. Dashed arrows are replies.", 5.8, 4.4),
+
     ("h2", "Data Design"),
-    ("p", "Figure {fig:er} shows the main tables, which are managed by a chain of eight Alembic migrations. Cameras "
+    ("p", "Figure {fig:er} shows the main tables, which are managed by a chain of eight Alembic migrations; Appendix C lists every table. Cameras "
           "and zones are the configuration; zone_events, zone_samples, track_visits, fire_incidents and "
           "emotion_aggregates hold what the engine produced; embeddings and reid_identities hold the Re-ID gallery; "
           "camera_links and camera_calibrations hold topology and homographies. Several history tables keep "
@@ -220,4 +168,70 @@ BLOCKS = [
           "them would turn every search into a full decrypt-and-scan. They are appearance vectors, not images, but "
           "still personal data, so they rely on database access control, retention limits and disk encryption."),
 
+    ("h2", "Session and Token Design"),
+    ("p", "Figure {fig:auth} shows the three token flows. A login passes the rate limiter and the lockout check "
+          "before the password is compared, and its outcome is written to the audit chain either way. The "
+          "access token is short-lived, so the browser exchanges its refresh token for a new pair when the access token "
+          "expires, after 15 minutes; each exchange revokes the refresh token that was presented. If a rotated refresh token "
+          "is presented again more than 15 seconds later (the allowance covers two browser tabs refreshing at "
+          "once), either the user or a thief is holding an old copy, and the server cannot "
+          "tell which. It therefore signs out every session of that user and records the event. We chose this "
+          "over long-lived access tokens because the dashboard is meant to stay open on a wall screen all day, "
+          "which is exactly where a token is most likely to be copied."),
+    ("fig", "auth", ("diag", "fig_auth_flow.png"),
+     "Login, refresh-token rotation and reuse detection. The accent arrows show a rotated token being presented a second time.", 5.6, 3.6),
+
+    ("h2", "API Design"),
+    ("p", "The API follows a few conventions that every router keeps, so the dashboard can treat all endpoints "
+          "alike. All routes live under /api and return JSON. Reading needs a signed-in user and writing needs "
+          "an admin, unless a route is explicitly marked otherwise. An endpoint with nothing to report returns "
+          "an empty result with \"status\": \"no_data\" (or the header X-Data-Status: no_data when the body is a "
+          "list) and never an estimate, and the dashboard turns that into an empty state that says what is "
+          "missing. Errors use the usual status codes: 401 for a missing or expired token, 403 for the wrong "
+          "role, 422 for input that failed validation, 423 for a locked account and 429 with a Retry-After "
+          "header when a rate limit is hit."),
+    ("p", "Three things do not fit request and response. Live results are pushed over a WebSocket four times a "
+          "second, annotated video is served as a Motion JPEG stream, and long jobs such as a synopsis return "
+          "status 202 with a job ID that the page polls. Because an image or video element cannot send an "
+          "Authorization header, media URLs accept the access token as a query parameter, but only for GET "
+          "requests. Appendix A lists every endpoint."),
+
+    ("h2", "User Interface Design"),
+    ("p", "The FYP-I dashboard had one page per model: a crowd page, an emotion page, a Re-ID page and so on. "
+          "That mirrored how the code was written, not what a manager does. The FYP-II navigation is grouped by "
+          "task into three sections: <i>Watch</i> (Overview, Live feeds, Incidents), <i>Understand</i> (Floor, "
+          "Shoppers, Journeys, Highlights) and <i>Configure</i> (Cameras & zones, System). Related views share "
+          "a hub page with tabs, so that queues, shelves, footfall, rush hours and the heatmap are all under "
+          "Floor. The whole navigation is defined in one file from which the sidebar, the command palette and "
+          "the redirects from old addresses are generated."),
+    ("p", "The visual design, which we call Console, is meant to read like a control room panel and not like a "
+          "marketing dashboard. It has a true-black dark theme and a light theme, one orange accent that is used "
+          "only for what is live, selected or at its peak, and status shown as a small indicator light with a "
+          "word beside it. All colours, type sizes and spacing come from one token file, and components may not "
+          "use raw values. The rule that mattered most for the design was NFR-03: every chart and figure has "
+          "an empty state of the same size as its loaded state, which names what is missing and what to do "
+          "about it: the Queues tab, for example, says \"No checkout lanes configured\" and asks for a queue "
+          "zone and a counter zone with the same lane name. A dashboard that looks full "
+          "on its first day would be easier to demonstrate and harder to trust."),
+
+    ("h2", "Design Alternatives"),
+    ("p", "Table {tab:alts} collects the main alternatives we considered or first built, and why each was "
+          "rejected. Several rows record a mistake we made and then measured."),
+    ("table", "alts", "Design alternatives considered and the reason for each choice",
+     ["Decision", "Alternative", "Chosen", "Reason"],
+     [
+         ["Process layout", "One service per model with a message queue", "One process, work split by thread", "No extra capacity on one PC; frames would be serialised between services"],
+         ["Frame handling", "Queue every frame", "Keep only the newest frame", "A slow model must drop frames, not fall behind real time"],
+         ["Person stream", "Merge boxes of several models (FYP-I)", "One person detector feeds one tracker", "Fire and product boxes were being counted as people"],
+         ["When a track counts", "Every detection", "After three matched detections", "Single-frame false detections became customers"],
+         ["Zone membership", "Box overlaps the zone", "Foot point inside the polygon", "A person standing in front of a shelf was counted inside it"],
+         ["Identity decision", "Nearest match per track, greedy", "Joint Hungarian assignment", "Two tracks could claim one person"],
+         ["Matching threshold", "One hand-tuned value", "Measured value plus per-camera self-calibration", "One value cannot suit cameras where people look alike"],
+         ["Unknown camera pairs", "Blocked until configured (first version)", "Treated as possibly overlapping", "Blocking prevented every cross-camera match on new footage"],
+         ["Specialist cadence", "Every N frames", "Every N seconds", "Per-frame cadence makes the load grow with the frame rate"],
+         ["Fire alarm", "Any detection above a threshold", "Three hits in five, with a minimum area", "Single-frame glare raised alarms"],
+         ["Vector store", "FAISS index in memory", "pgvector HNSW in PostgreSQL", "Embeddings stay transactional with the rest of the data"],
+         ["Audit hash", "Plain SHA-256 chain (proposal)", "HMAC-SHA256 chain with a signed anchor", "A database user could recompute plain hashes"],
+         ["Missing data", "Show an estimate or zero", "Return no_data and an empty state", "An estimate cannot be told apart from a measurement"],
+     ], [1.15, 1.6, 1.55, 1.9], 9),
 ]

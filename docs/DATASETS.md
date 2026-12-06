@@ -33,7 +33,7 @@ backend/storage/
 | `caviar_reid_crops/` | Person crops cut from CAVIAR ground truth | Re-ID training and hold-out eval | 47 MB | Built automatically by `scripts/train_reid.py` | As CAVIAR |
 | `market1501/` | Market-1501 (query, gallery, train) | Re-ID benchmark and fine-tuning | 80 MB | `fetch_datasets.py market1501` | Research only, do not redistribute |
 | `mall/` | Mall dataset, 2,000 frames with head annotations | Crowd density | 89 MB | `fetch_datasets.py mall` | Research use, cite Chen et al. 2012 |
-| `fer2013/` | FER-2013 public test split | Emotion | 37 MB | `fetch_datasets.py fer2013` | Research use |
+| `fer2013/` | FER-2013 public test split (the train split is fetched only by the experimental `scripts/train_emotion.py`) | Emotion | 37 MB (186 MB with train) | `fetch_datasets.py fer2013` | Research use |
 | `fairface/` | FairFace validation, 0.25 padding | Demographics | 60 MB | `fetch_datasets.py fairface` | CC BY 4.0 |
 | `dfire/` | D-Fire test split (1-in-3 subset) | Fire and smoke | 102 MB | `fetch_datasets.py dfire` | CC0 |
 | `coco_val2017_person/` | COCO val2017, 50 person images | Adversarial robustness | 10 MB | Downloaded by `eval/adversarial.py` | Annotations CC BY 4.0, images Flickr terms |

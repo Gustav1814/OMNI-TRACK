@@ -704,6 +704,7 @@ class ProcessingPipeline:
         self._events_persisted = 0
         self._fire_history: Deque[Dict[str, Any]] = deque(maxlen=100)
         self._gid_last_cam: "OrderedDict[str, int]" = OrderedDict()
+        self._identity_merges: List[Tuple[str, str]] = []
         # gid -> (score, JPEG, camera, ts): best-quality crop per identity, memory only (never persisted)
         self._gid_thumbs: "OrderedDict[str, Tuple[float, bytes, int, float]]" = OrderedDict()
         self._reid_gate = Counter()
@@ -932,6 +933,12 @@ class ProcessingPipeline:
             if self.detector is not None and (self._worker is None or not self._worker.alive):
                 self._start_workers()
         return self.detector is not None
+
+    async def warm_up(self) -> bool:
+        """Load the models now (no camera needed), so the first feed starts at once instead of
+        waiting for the weights. Returns True when the person detector is ready."""
+        self._loop = asyncio.get_running_loop()
+        return await self._ensure_models()
 
     def _start_workers(self) -> None:
         """Detection worker; on CUDA also an embedding and a specialist worker (own threads and streams)."""
@@ -1296,6 +1303,7 @@ class ProcessingPipeline:
         cam = cs.camera_id
         frame, ts = pkt.frame, float(pkt.ts)
         h, w = frame.shape[:2]
+        cs.last_wh = (int(w), int(h))
         cs.frame_number += 1
         cs.last_frame_ts = ts
         cs.stage("frame_age", (time.time() - ts) * 1000.0)
@@ -1778,6 +1786,9 @@ class ProcessingPipeline:
             publish_local("reid_event", ev)
             if self._bus is not None:
                 self._bus_queue.append((REDIS_ASSIGN_STREAM, str(ev.get("global_id")), ev))
+            if ev.get("type") == "reid_merged":
+                self._on_identity_merged(str(ev.get("from_global_id")), str(ev.get("global_id")))
+                continue
             if ev.get("type") != "reid_assigned":
                 if ev.get("type") == "reid_track_ended":
                     cs = self._cams.get(int(ev.get("camera_id", -1)))
@@ -1805,8 +1816,35 @@ class ProcessingPipeline:
             })
             if len(cs.pending_reid) > 2000:
                 del cs.pending_reid[:-2000]
+            # A short clip of this person on this camera (once per identity and camera), for Journeys.
+            self._capture_evidence({
+                "type": "reid", "ts": ev.get("ts"), "global_id": gid, "track_id": int(ev.get("track_id")),
+                "bbox_xywh": bbox, "frame_wh": getattr(cs, "last_wh", None),
+            }, cs)
             if prev is not None and prev != cam and ev.get("reason") != "new" and self._broadcast is not None:
                 self._spawn(self._broadcast.push_reid_match(gid, cam, prev, ev.get("similarity"), ev.get("reason")))
+
+    def _on_identity_merged(self, old: str, new: str) -> None:
+        """Two identities turned out to be one person: move what is cached under the old ID to the kept one."""
+        self._identity_merges.append((old, new))
+        thumb = self._gid_thumbs.pop(old, None)
+        if thumb is not None and (new not in self._gid_thumbs or self._gid_thumbs[new][0] < thumb[0]):
+            self._gid_thumbs[new] = thumb
+        cam = self._gid_last_cam.pop(old, None)
+        if cam is not None and new not in self._gid_last_cam:
+            self._gid_last_cam[new] = cam
+        for cs in self._cams.values():
+            t = cs.gid_emit_ts.pop(old, None)
+            if t is not None:
+                cs.gid_emit_ts[new] = max(t, cs.gid_emit_ts.get(new, 0.0))
+            for m in cs.pending_reid:
+                if m.get("global_id") == old:
+                    m["global_id"] = new
+
+    def get_and_clear_identity_merges(self) -> List[Tuple[str, str]]:
+        """(old id, kept id) pairs since the last call, for the database rows."""
+        out, self._identity_merges = self._identity_merges, []
+        return out
 
     # ── background loops ────────────────────────────────────────────
     async def _dispatch_loop(self) -> None:

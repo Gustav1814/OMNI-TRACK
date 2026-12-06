@@ -204,7 +204,7 @@ export default function DetectionPage() {
         () => footageAPI.list(), { intervalMs: 10000 }
     );
     // Configured cameras: names for the wall, and standby frames (latest snapshot) while no feed runs.
-    const { data: cameraList } = useLivePoll(() => camerasAPI.list(), { intervalMs: 30000 });
+    const { data: cameraList, refresh: refreshCameras } = useLivePoll(() => camerasAPI.list(), { intervalMs: 30000 });
     // One person detector for every feed, chosen from evaluation (backend settings).
     const { data: currentModel } = useLivePoll(
         () => modelAPI.current(), { intervalMs: 60000 }
@@ -212,6 +212,15 @@ export default function DetectionPage() {
     const personModel = currentModel
         ? `${currentModel.default_model} @${currentModel.imgsz} (${currentModel.device})`
         : '—';
+
+    // The server analyses at most `target_fps` frames per second per feed: show that as the FPS cap
+    // (a higher number in the form would be clamped anyway) until the operator types their own.
+    const fpsTouched = useRef(false);
+    const serverFps = numOrNull(pipeState?.processing?.target_fps);
+    useEffect(() => {
+        if (!serverFps || fpsTouched.current) return;
+        setForm((f) => (f.fps === String(serverFps) ? f : { ...f, fps: String(serverFps) }));
+    }, [serverFps]);
 
     // Per-camera detection counters via WebSocket
     const [cameraLive, setCameraLive] = useState({});
@@ -319,7 +328,8 @@ export default function DetectionPage() {
             setNotice(
                 `Camera ${cameraId} added · ${usedModel} · ${form.tracker === 'botsort' ? 'BoT-SORT' : 'ByteTrack'} · Re-ID ${enableReid ? 'on' : 'off'} · ${extras}.`
             );
-            await Promise.all([refreshPipeline(), refreshDet()]);
+            // The camera is registered when its feed starts: show its name on the wall at once.
+            await Promise.all([refreshPipeline(), refreshDet(), refreshCameras()]);
         } catch (e) {
             setError(e?.response?.data?.detail || e.message);
         } finally { setBusy(false); }
@@ -357,7 +367,9 @@ export default function DetectionPage() {
         } finally { setBusy(false); }
     };
 
-    const running = pipeState?.state === 'running';
+    // The pipeline stays up after the last feed is stopped; with no feed it is idle, not live.
+    const running = pipeState?.state === 'running' && activeCameras.length > 0;
+    const idleLabel = pipeState?.state === 'running' ? 'Idle' : title(pipeState?.state || 'Idle');
     const ic = { size: 16, strokeWidth: 1.75, 'aria-hidden': true };
     const standby = activeCameras.length === 0 && cams.length > 0;
 
@@ -369,7 +381,7 @@ export default function DetectionPage() {
                     <div className="osd-strip ops-head-osd" aria-label="Session status">
                         <span>
                             <span className={`live-dot ${running ? 'is-live' : pipeState ? 'is-warn' : ''}`} aria-hidden />
-                            <strong>{pipeState ? (running ? 'Live' : title(pipeState.state || 'Idle')) : 'Connecting'}</strong>
+                            <strong>{pipeState ? (running ? 'Live' : idleLabel) : 'Connecting'}</strong>
                         </span>
                         <span>Feeds <strong>{activeCameras.length}</strong></span>
                         <span>Rec <strong>{recordingIds.size}</strong></span>
@@ -496,7 +508,7 @@ export default function DetectionPage() {
                                         id="det-fps"
                                         className="form-input" type="number" min={1} max={60}
                                         value={form.fps}
-                                        onChange={(e) => setForm({ ...form, fps: e.target.value })}
+                                        onChange={(e) => { fpsTouched.current = true; setForm({ ...form, fps: e.target.value }); }}
                                     />
                                 </div>
                                 <div className="form-group ops-form-span">
@@ -579,7 +591,7 @@ export default function DetectionPage() {
                 <section className="panel ops-panel" aria-labelledby="det-session">
                     <ModuleHead icon={Activity} id="det-session" title="Session" sub="This pipeline run">
                         <span className={`pill ${running ? 'pill-danger' : pipeState ? 'pill-warn' : 'pill-neutral'}`}>
-                            {pipeState ? (running ? 'Running' : title(pipeState.state || 'Idle')) : 'Connecting'}
+                            {pipeState ? (running ? 'Running' : idleLabel) : 'Connecting'}
                         </span>
                     </ModuleHead>
                     <div className="panel-body ops-session">

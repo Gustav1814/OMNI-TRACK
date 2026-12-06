@@ -43,6 +43,13 @@ FER = {
         "test/2.tar": "17ee8ee8c2721fa95deb24c04045592f76f1d8337e4812ff11301986ab47372c",
         "test/3.tar": "3df05541304fbdb05baefcac6782762e95da58dbdefdce328b28ef8ca25ecde7",
     },
+    # Training split (28,709 faces): used only by backend/scripts/train_emotion.py, never by an eval.
+    "train_shards": {
+        "train/0.tar": "2fc629c5823a77e81548fade683222de996e3cde49fff0f3a4948cca6c335a4e",
+        "train/1.tar": "9c48fe85963c0761a2bfcde17e2a3db89f293c871974ab860b7f1653c6633967",
+        "train/2.tar": "b31f11ff320eab1899f1759e3187d661b39ba6dbbfb1f4993c14641445dd8c30",
+        "train/3.tar": "637b7e1c066615c1ab5e47034ebf1e36499f8c7989137e7e8b1b5e76b2984040",
+    },
     # wds_fer2013 class index -> name (classnames.txt of the same revision)
     "classes": ["angry", "disgusted", "fearful", "happy", "neutral", "sad", "surprised"],
 }
@@ -73,6 +80,15 @@ def fer2013() -> Path:
     for shard, digest in FER["shards"].items():
         download(f"{HF}/{FER['repo']}/resolve/{FER['revision']}/{shard}", root / shard, digest)
     log(f"FER-2013 test shards ready in {root}")
+    return root
+
+
+def fer2013_train() -> Path:
+    """FER-2013 training split (4 shards, ~156 MB) for fine-tuning the emotion model."""
+    root = DATASETS_DIR / "fer2013"
+    for shard, digest in FER["train_shards"].items():
+        download(f"{HF}/{FER['repo']}/resolve/{FER['revision']}/{shard}", root / shard, digest)
+    log(f"FER-2013 train shards ready in {root}")
     return root
 
 

@@ -91,7 +91,7 @@ def read_item_bytes(item_path: str, encrypted: bool = True) -> bytes:
 
 @dataclass
 class _Job:
-    source: str                 # zone_event | fire_incident
+    source: str                 # zone_event | fire_incident | reid_person
     key: str                    # event_uid (zone_event) or incident_key (fire)
     camera_id: int
     ts: float                   # alert time in the provider's time base
@@ -135,6 +135,16 @@ def _build_job(event: dict, camera_id: Any, provider: FrameProvider) -> Optional
             x, y, w, h = (float(v) for v in xywh)
             box = (x, y, x + w, y + h)
             box_wh = payload.get("frame_wh")
+    elif etype == "reid":
+        # One clip of a person per camera: the moment the identity was assigned there.
+        gid = event.get("global_id")
+        if not gid:
+            return None
+        source, key, label = "reid_person", f"{gid}:{cam}"[:36], str(gid)
+        xywh = event.get("bbox_xywh")
+        if xywh and len(xywh) == 4:
+            x, y, w, h = (float(v) for v in xywh)
+            box = (x, y, x + w, y + h)
     else:
         return None
     return _Job(
@@ -160,7 +170,7 @@ def _annotate(frame: np.ndarray, job: _Job) -> np.ndarray:
     x1, y1, x2, y2 = job.box
     p1 = (int(max(0, x1 * sx)), int(max(0, y1 * sy)))
     p2 = (int(min(w - 1, x2 * sx)), int(min(h - 1, y2 * sy)))
-    color = (0, 0, 255) if job.source == "fire_incident" else (0, 200, 255)
+    color = (0, 0, 255) if job.source == "fire_incident" else (12, 88, 234) if job.source == "reid_person" else (0, 200, 255)
     cv2.rectangle(out, p1, p2, color, 2, cv2.LINE_AA)
     cv2.putText(out, job.label, (p1[0], max(14, p1[1] - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1, cv2.LINE_AA)
     return out
@@ -434,6 +444,11 @@ class EvidenceRecorder:
                 self._recent.popitem(last=False)
             self._ensure_thread()
         job.ready_at = time.monotonic() + max(0.0, float(settings.EVIDENCE_POST_S)) + 0.5
+        # Person clips never crowd out alert evidence: they wait for a mostly empty queue.
+        if job.source == "reid_person" and self._q.qsize() >= max(1, self._q.maxsize // 2):
+            with self._start_lock:
+                self._recent.pop(dedupe, None)
+            return False
         try:
             self._q.put_nowait(job)
         except queue.Full:
@@ -529,7 +544,7 @@ def get_recorder() -> EvidenceRecorder:
 
 
 def schedule_capture(event: dict, camera_id: Any, frame_provider: FrameProvider) -> None:
-    """Queue evidence capture for an alert-open / fire start event. Never blocks or raises."""
+    """Queue evidence capture for an alert-open / fire start / person-assigned event. Never blocks or raises."""
     try:
         if not settings.EVIDENCE_ENABLED or not isinstance(event, dict) or frame_provider is None:
             return

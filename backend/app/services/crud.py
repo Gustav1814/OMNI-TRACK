@@ -168,9 +168,12 @@ class CameraService:
                 await db.refresh(camera)
             return camera
 
+        # Name the camera after the area label the operator typed ("checkout" -> "Checkout camera").
+        label = " ".join(str(zone or "").replace("_", " ").replace("-", " ").split())
+        name = f"{label[:1].upper()}{label[1:]} camera" if label and label.lower() != "default" else f"Camera {camera_id}"
         camera = Camera(
             id=int(camera_id),
-            name=f"Pipeline Camera {camera_id}",
+            name=name[:100],
             stream_url=source or f"pipeline://camera/{camera_id}",
             zone=zone,
             location=zone,
@@ -179,6 +182,13 @@ class CameraService:
         )
         db.add(camera)
         await db.flush()
+        # The row was inserted with an explicit id, which does not move the id sequence. Move it past the
+        # highest id, or the next camera created normally would collide with this one.
+        if db.get_bind().dialect.name == "postgresql":
+            await db.execute(text(
+                "SELECT setval(pg_get_serial_sequence('cameras', 'id'), "
+                "GREATEST((SELECT COALESCE(MAX(id), 1) FROM cameras), "
+                "(SELECT last_value FROM cameras_id_seq)))"))
         await db.refresh(camera)
         logger.info(f"Auto-registered pipeline camera {camera_id} (zone={zone})")
         return camera

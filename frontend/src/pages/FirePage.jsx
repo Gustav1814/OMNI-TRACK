@@ -246,7 +246,7 @@ export default function FirePage({ embedded = false }) {
                                                     <div className="rank-sub">{fmtTime(f.started_at, true)}</div>
                                                 </td>
                                                 <td className="num">{fmtPct(f.peak_conf)}</td>
-                                                <td className="num">{fmtDuration(f.duration_s)}</td>
+                                                <td className="num">{f.status === 'active' && !f.duration_s ? 'Ongoing' : fmtDuration(f.duration_s)}</td>
                                                 <td className="num">{f.hits ?? DASH}{f.retriggers ? ` · ${f.retriggers}× re-trig.` : ''}</td>
                                                 <td><span className={`pill pill-${STATUS_PILL[f.status] || 'neutral'}`}>{f.status ? f.status.charAt(0).toUpperCase() + f.status.slice(1) : DASH}</span></td>
                                             </tr>

@@ -206,6 +206,7 @@ export default function CapturesPage({ embedded = false }) {
                             <select id="cap-source" className="form-select" value={filters.source} onChange={(e) => change({ source: e.target.value })}>
                                 <option value="">All sources</option>
                                 {Object.entries(SOURCE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                                <option value="reid_person">Person clip</option>
                             </select>
                         </div>
                         <div className="form-group">

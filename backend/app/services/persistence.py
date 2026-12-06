@@ -33,6 +33,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Set, Tuple
 
 from loguru import logger
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -66,6 +67,7 @@ class PersistencePipelineCallback:
         self._fire_keys_written: Dict[str, float] = {}
         # (global_id, camera_id, zone) -> (started_at_epoch, last_seen_epoch)
         self._active_legs: Dict[Tuple[str, int, str], Tuple[float, float]] = {}
+        self._merges_again: List[Tuple[str, str, float]] = []  # (old id, kept id, when) to apply a second time
         self._consecutive_failures: int = 0
         self._known_db_cameras: Set[int] = set()
         self.stats: Dict[str, int] = {
@@ -137,7 +139,41 @@ class PersistencePipelineCallback:
             cutoff = now - self.TRACK_KEY_TTL_S
             self._last_det_write = {k: t for k, t in self._last_det_write.items() if t >= cutoff}
 
+    # Tables whose rows carry a global ID (partitions follow their parent).
+    _GID_TABLES = ("detections", "embeddings", "customer_journeys", "track_visits", "zone_events",
+                   "store_sessions", "cart_events", "demographic_snapshots")
+
+    async def _apply_identity_merges(self, db: AsyncSession, now: float) -> None:
+        """Re-ID merged two identities into one: move the old ID's rows to the kept ID.
+
+        Each merge is applied when it happens and once more a little later, for rows that were
+        already on their way to the database under the old ID.
+        """
+        fresh = getattr(self._pipeline, "get_and_clear_identity_merges", lambda: [])()
+        again = [m for m in self._merges_again if now - m[2] >= 10.0]
+        self._merges_again = [m for m in self._merges_again if now - m[2] < 10.0] + [(o, n, now) for o, n in fresh]
+        for old, new in [(o, n) for o, n in fresh] + [(o, n) for o, n, _ in again]:
+            for key in [k for k in self._active_legs if k[0] == old]:
+                started, last = self._active_legs.pop(key)
+                s2, l2 = self._active_legs.get((new, key[1], key[2]), (started, last))
+                self._active_legs[(new, key[1], key[2])] = (min(started, s2), max(last, l2))
+            try:
+                async with db.begin_nested():
+                    for table in self._GID_TABLES:
+                        await db.execute(text(f"UPDATE {table} SET global_id = :new WHERE global_id = :old"),
+                                         {"old": old, "new": new})
+                    await db.execute(text("DELETE FROM reid_identities WHERE global_id = :old"), {"old": old})
+                    # Person clips are keyed "<global id>:<camera id>".
+                    await db.execute(text(
+                        "UPDATE evidence_items SET event_uid = :new || substr(event_uid, length(:old) + 1) "
+                        "WHERE source = 'reid_person' AND event_uid LIKE :pat"),
+                        {"old": old, "new": new, "pat": old + ":%"})
+                self.stats["identity_merges"] = self.stats.get("identity_merges", 0) + 1
+            except Exception as e:
+                logger.warning(f"Identity merge {old} -> {new} not applied to the database: {e}")
+
     async def _write_reid(self, db: AsyncSession) -> None:
+        await self._apply_identity_merges(db, time.time())
         pending = self._pipeline.get_and_clear_pending_embeddings()
         if pending:
             rows = [{

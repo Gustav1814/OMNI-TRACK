@@ -251,6 +251,8 @@ export const detectionAPI = {
         specialists = undefined,
     } = {}) =>
         api.post(`/detection/start/${cameraId}`, null, {
+            // The first feed after a backend start loads the models (up to a minute or two).
+            timeout: 180000,
             params: {
                 source,
                 // Opt-in video looping for file sources (backend default: off).
@@ -439,8 +441,10 @@ export const footageAPI = {
     upload: (file, cameraId = 1) => {
         const form = new FormData();
         form.append('file', file);
+        // Clips can be hundreds of MB: no client timeout (the default 20 s aborted large uploads).
         return api.post(`/footage/upload?camera_id=${cameraId}`, form, {
             headers: { 'Content-Type': 'multipart/form-data' },
+            timeout: 0,
         });
     },
     serveUrl: (filename) => {
@@ -487,7 +491,7 @@ export const alertsAPI = {
 };
 
 export const evidenceAPI = {
-    /** filters: camera_id, source, kind, limit, offset */
+    /** filters: camera_id, source, kind, person (global id: that person's clips), limit, offset */
     list: (filters = {}) => api.get('/evidence', { params: cleanParams(filters) }),
     fileUrl: (id) => tokenUrl(`/evidence/${encodeURIComponent(id)}/file`),
     thumbUrl: (id) => tokenUrl(`/evidence/${encodeURIComponent(id)}/thumb`),

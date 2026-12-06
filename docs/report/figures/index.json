@@ -73,9 +73,11 @@
     "yolo11m @960: AP@0.5 0.8734, Recall @conf 0.5 0.7468",
     "yolo11s @640: AP@0.5 0.8462, Recall @conf 0.5 0.7365",
     "yolo11s @960: AP@0.5 0.8503, Recall @conf 0.5 0.7237",
-    "yolov8n @640: AP@0.5 0.8289, Recall @conf 0.5 0.6039"
+    "yolov8n @640: AP@0.5 0.8289, Recall @conf 0.5 0.6039",
+    "yolo26n @640: AP@0.5 0.8297, Recall @conf 0.5 0.6484",
+    "yolo26n @960: AP@0.5 0.8032, Recall @conf 0.5 0.6133"
    ],
-   "generated": "2026-11-16 23:32"
+   "generated": "2026-12-05 23:03"
   },
   "tracking_hota_mota_idf1.png": {
    "file": "figures/tracking_hota_mota_idf1.png",
@@ -337,16 +339,16 @@
   "qual_fire_dfire.png": {
    "file": "figures/qual_fire_dfire.png",
    "group": "q_fire",
-   "caption": "fire-smoke.pt at the shipped confidence 0.4 on the first fire, smoke-only and negative images of the frozen D-Fire test subset; an image is a FAILURE when the alarm decision disagrees with the label.",
+   "caption": "fire-smoke-omnitrack.pt at the alarm gate 0.5 on the first fire, smoke-only and negative images of the frozen D-Fire test subset; an image is a FAILURE when the alarm decision disagrees with the label.",
    "source": "inference at figure time",
    "dataset": "D-Fire test split (de Venancio et al. 2022)",
    "numbers": [
     "AoF06723.jpg: GT negative, predicted []",
     "AoF06978.jpg: GT smoke, predicted [] (FAILURE)",
-    "AoF07719.jpg: GT fire, predicted [] (FAILURE)",
-    "AoF07722.jpg: GT fire, predicted [] (FAILURE)"
+    "AoF07719.jpg: GT fire, predicted ['smoke']",
+    "AoF07722.jpg: GT fire, predicted ['fire', 'fire', 'smoke', 'fire']"
    ],
-   "generated": "2026-11-16 23:32"
+   "generated": "2026-12-05 23:03"
   },
   "qual_emotion_fer2013.png": {
    "file": "figures/qual_emotion_fer2013.png",

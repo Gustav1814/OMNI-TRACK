@@ -38,7 +38,7 @@ Regenerate (repo root): `backend/.venv/bin/python eval/report_figures.py` (Windo
 
 **Caption.** Person AP@0.5 and recall at the 0.5 confidence operating point per detector/input size; first row is the primary configuration. Measured on GPU (NVIDIA GeForce RTX 3060 Ti).
 
-**Data.** CAVIAR shopping centre (both views, 26 sequences) - every 150th frame (offset 75); GT h<24px = ignore | measured on GPU (NVIDIA GeForce RTX 3060 Ti). Source: `eval/results/detection.json`. Generated 2026-11-16 23:32.
+**Data.** CAVIAR shopping centre (both views, 26 sequences) - every 150th frame (offset 75); GT h<24px = ignore | measured on GPU (NVIDIA GeForce RTX 3060 Ti). Source: `eval/results/detection.json`. Generated 2026-12-05 23:03.
 
 **Numbers shown.**
 
@@ -46,6 +46,8 @@ Regenerate (repo root): `backend/.venv/bin/python eval/report_figures.py` (Windo
 - yolo11s @640: AP@0.5 0.8462, Recall @conf 0.5 0.7365
 - yolo11s @960: AP@0.5 0.8503, Recall @conf 0.5 0.7237
 - yolov8n @640: AP@0.5 0.8289, Recall @conf 0.5 0.6039
+- yolo26n @640: AP@0.5 0.8297, Recall @conf 0.5 0.6484
+- yolo26n @960: AP@0.5 0.8032, Recall @conf 0.5 0.6133
 
 ## tracking_hota_mota_idf1.png
 
@@ -363,16 +365,16 @@ Regenerate (repo root): `backend/.venv/bin/python eval/report_figures.py` (Windo
 
 ![qual_fire_dfire.png](figures/qual_fire_dfire.png)
 
-**Caption.** fire-smoke.pt at the shipped confidence 0.4 on the first fire, smoke-only and negative images of the frozen D-Fire test subset; an image is a FAILURE when the alarm decision disagrees with the label.
+**Caption.** fire-smoke-omnitrack.pt at the alarm gate 0.5 on the first fire, smoke-only and negative images of the frozen D-Fire test subset; an image is a FAILURE when the alarm decision disagrees with the label.
 
-**Data.** D-Fire test split (de Venancio et al. 2022). Source: `inference at figure time`. Generated 2026-11-16 23:32.
+**Data.** D-Fire test split (de Venancio et al. 2022). Source: `inference at figure time`. Generated 2026-12-05 23:03.
 
 **Numbers shown.**
 
 - AoF06723.jpg: GT negative, predicted []
 - AoF06978.jpg: GT smoke, predicted [] (FAILURE)
-- AoF07719.jpg: GT fire, predicted [] (FAILURE)
-- AoF07722.jpg: GT fire, predicted [] (FAILURE)
+- AoF07719.jpg: GT fire, predicted ['smoke']
+- AoF07722.jpg: GT fire, predicted ['fire', 'fire', 'smoke', 'fire']
 
 ## qual_emotion_fer2013.png
 
