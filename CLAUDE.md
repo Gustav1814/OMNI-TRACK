@@ -117,6 +117,11 @@ Done on the dev box:
   (ByteTrack swaps are corrected, event reason `switch`) and fragments of one person are merged (`reid_merged`, never two
   people seen side by side); `persistence.py` rewrites the merged id in every table. Unit-tested only: `eval/reid_unseen_video.py`
   was not re-run and the jury take predates it, so `docs/EVALUATION.md` still holds the old EPFL numbers.
+- Jury demo take of 7 Dec 2026 (`backend/storage/demo_recording/20261207-034012/`, 11 scenes, 9 min 41 s): adds the entry-line count on
+  `real_store/mall_corridor_entry.mp4` (CAVIAR ThreePastShop1 corridor; 4 in / 1 out per loop, checked by eye), product detection
+  on `store/product-detection.mp4` (coloured boxes with confidence), and a till camera (`store/queue-2.mp4`) with emotion on, so the
+  Shoppers page shows faces classified (held back below 10). No local clip has enough large faces for a full mood chart.
+  `PRODUCT_INTERVAL_S=0.3` in `.env` for that take. Jury prep sheet: `docs/slides/OmniTrack_Jury_Prep.docx`.
 - Jury slides: `docs/slides/OmniTrack_AI_Jury_Slides.pptx` (features and technical design, no statistics, on the owner's request).
 - Experimental, not wired into the app: `scripts/train_emotion.py` (run never finished) and `scripts/calibrate_fire_threshold.py`.
 - Still open: checkout annotations, CAVIAR cross-view (front view too blurred; `REID_T_MATCH_CROSS` left unset),

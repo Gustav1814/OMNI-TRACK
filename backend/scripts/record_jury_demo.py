@@ -7,8 +7,10 @@ created through the API and nothing is seeded; the script refuses to start if ca
 
 Feeds never run more than two at a time, each use case has its own clip:
   1. Cross-camera Re-ID   epfl/4p-c0.avi + epfl/4p-c1.avi (Re-ID on, the only feeds with Re-ID)
-  2. Queue + footfall     store/queue-1.mp4 + real_store/store_entrance_doors.mp4 (zones drawn by hand)
-  3. Fire and smoke       fire/yard_cctv_fire.avi (fire watch on this feed only)
+  2. Queue + footfall     store/queue-1.mp4 + real_store/mall_corridor_entry.mp4 (zones drawn by hand; per loop of
+                          the corridor clip 4 people cross the line towards the camera and 1 away, checked by eye)
+  3. Product detection    store/product-detection.mp4 (product model on this feed only)
+  4. Fire and smoke       fire/yard_cctv_fire.avi (fire watch on this feed only)
 then evidence, the audit chain and the now-populated overview.
 
 Capture
@@ -53,7 +55,9 @@ CLIPS = {
     "room_a": STORAGE / "datasets" / "epfl" / "4p-c0.avi",
     "room_b": STORAGE / "datasets" / "epfl" / "4p-c1.avi",
     "checkout": STORAGE / "demo_videos" / "store" / "queue-1.mp4",
-    "entrance": STORAGE / "demo_videos" / "real_store" / "store_entrance_doors.mp4",
+    "entrance": STORAGE / "demo_videos" / "real_store" / "mall_corridor_entry.mp4",   # CAVIAR ThreePastShop1, corridor view
+    "shelf": STORAGE / "demo_videos" / "store" / "product-detection.mp4",
+    "faces": STORAGE / "demo_videos" / "store" / "queue-2.mp4",          # tills seen from the front: faces large enough to read
     "fire": STORAGE / "demo_videos" / "fire" / "yard_cctv_fire.avi",
 }
 
@@ -61,7 +65,8 @@ CLIPS = {
 ZONE_QUEUE = [(0.52, 0.84), (0.88, 0.84), (0.88, 0.993), (0.52, 0.993)]
 ZONE_TILL = [(0.22, 0.84), (0.515, 0.84), (0.515, 0.993), (0.22, 0.993)]
 ZONE_FLOOR = [(0.10, 0.40), (0.975, 0.40), (0.975, 0.993), (0.10, 0.993)]
-LINE_DOOR = [(0.15, 0.72), (0.75, 0.72)]
+ZONE_SHELF = [(0.04, 0.28), (0.22, 0.28), (0.22, 0.62), (0.04, 0.62)]
+LINE_DOOR = [(0.20, 0.50), (0.85, 0.50)]
 
 CAPTION_JS = r"""
 ([title, sub]) => {
@@ -296,8 +301,14 @@ class Demo:
         """Upload a clip and add it as a feed, all through the Add a feed form."""
         page, h = self.page, self.h
         form = page.locator("form.ops-form")
-        self.scroll_to(page.locator("#det-add"), top=120)
-        h.type(page.locator("#det-slot"), str(slot))
+        for _attempt in range(3):
+            if "/detection" not in page.url:
+                self.nav("Live feeds")
+            page.wait_for_timeout(900)           # let the wall settle after a feed was stopped
+            self.scroll_to(page.locator("#det-add"), top=120)
+            h.type(page.locator("#det-slot"), str(slot))
+            if "/detection" in page.url and page.locator("#det-slot").input_value() == str(slot):
+                break
         with page.expect_file_chooser(timeout=15000) as chooser:
             h.click(page.locator("label.ops-upload-btn"), after=0.2)
         chooser.value.set_files(str(clip))
@@ -397,7 +408,7 @@ class Demo:
     def store_feeds(self) -> None:
         h = self.h
         self.nav("Live feeds")
-        self.say("3 · Store cameras", "Stop the room pair; add a checkout and an entrance camera (plain tracking, no Re-ID).")
+        self.say("3 · Store cameras", "Stop the room pair; add a checkout camera and a mall entrance corridor (plain tracking, no Re-ID).")
         self.stop_feed(1)
         self.stop_feed(2)
         self.add_feed(3, CLIPS["checkout"], "checkout", reid=False, loop=True)
@@ -448,12 +459,13 @@ class Demo:
         self.draw_zone("Queue", ZONE_QUEUE, "Lane 1 queue", lane="1")
         self.draw_zone("Counter / till", ZONE_TILL, "Lane 1 till", lane="1")
         self.draw_zone("Crowd area", ZONE_FLOOR, "Checkout floor", capacity=12)
+        self.draw_zone("Shelf / display", ZONE_SHELF, "Ice freezer")
         self.say("Entry line", "People crossing the line in the arrow direction count as visitors.")
         self.scroll_to(page.locator(".zone-editor:has(.zone-list-wrap) .zone-toolbar"), top=110)
         self.pick(page.locator("#zone-camera"), value=cam_value("entrance"))
         self.wait("() => document.querySelectorAll('.zone-list-row').length === 0 && !!document.querySelector('.zone-editor:has(.zone-list-wrap) .zone-canvas img')",
                   timeout_s=15, what="the entrance frame")
-        self.draw_zone("Entry line", LINE_DOOR, "Front door")
+        self.draw_zone("Entry line", LINE_DOOR, "Mall entrance")
 
     def focus_and_floor(self) -> None:
         page, h = self.page, self.h
@@ -472,6 +484,25 @@ class Demo:
         h.pause(3.0)
         h.click(page.locator("button[aria-label='Close focus view']"), after=0.5)
 
+        self.say("Entry line: people in and out", "Each person whose feet cross the door line is counted once, by direction.")
+        h.click(self.cam_module(4).get_by_role("button", name=re.compile(r"Focus")), after=0.6)
+        page.locator(".ops-focus").wait_for(timeout=10000)
+        try:
+            read = (r"() => { const d = [...document.querySelectorAll('.ops-focus-pane .ops-zone-stats div')]"
+                    r".find((e) => /in\s*\/\s*out/i.test(e.innerText)); return d ? d.innerText.replace(/\s+/g, ' ') : ''; }")
+            line_stat = page.locator(".ops-focus-pane .ops-zone-stats div").filter(has_text=re.compile(r"in\s*/\s*out", re.I)).first
+            line_stat.wait_for(timeout=15000)
+            before = page.evaluate(read)
+            h.hover(line_stat, dwell=1.5)
+            self.park(760, 560)
+            # Watch until the next person crosses and the count goes up (the clip has crossings about every 20-45 s).
+            self.wait("([js, was]) => { const now = eval(js)(); return !!now && now !== was; }", arg=[read, before],
+                      timeout_s=55, what="the next line crossing")
+            h.pause(1.0)
+            h.hover(line_stat, dwell=3.0)
+        finally:
+            h.click(page.locator("button[aria-label='Close focus view']"), after=0.5)
+
         self.nav("Floor")
         self.say("6 · Queues, footfall, heatmap", "Measured from the zones just drawn; empty until people are seen.")
         self.tab("Queues")
@@ -485,17 +516,52 @@ class Demo:
         self.tab("Heatmap")
         self.park(1000, 600)
         h.pause(2.4)
+        self.tab("Rush hours")
+        self.park(1000, 560)
+        h.pause(2.2)
+        self.tab("Shelves")
+        self.park(1000, 560)
+        h.pause(2.6)
+
+    def shoppers(self) -> None:
+        h = self.h
+        self.nav("Shoppers")
+        self.say("Mood and audience", "Read from faces on the till camera. Group totals only; small samples are held back.")
+        self.park(1000, 520)
+        h.pause(3.5)
+        h.scroll(420)
+        h.pause(2.2)
+        h.scroll(-420)
+        self.tab("Audience")
+        self.park(1000, 520)
+        h.pause(3.0)
+
+    def products(self) -> None:
+        page, h = self.page, self.h
+        self.nav("Live feeds")
+        self.say("7 · Product detection", "A shelf camera with the product model ticked, and a till camera that reads faces.")
+        self.stop_feed(3)
+        self.stop_feed(4)
+        self.add_feed(5, CLIPS["shelf"], "shelf", reid=False, loop=True, extras=("Product detection",))
+        self.add_feed(6, CLIPS["faces"], "tills", reid=False, loop=True, extras=("Emotion & demographics",))
+        self.park()
+        self.scroll_to(page.locator(".ops-det-wall"), top=150)
+        h.hover(self.cam_module(5).locator(".ops-cammod-screen"), dwell=2.0)
+        h.click(self.cam_module(5).get_by_role("button", name=re.compile(r"Focus")), after=0.6)
+        page.locator(".ops-focus").wait_for(timeout=10000)
+        self.park(1500, 620)
+        h.pause(9.0)
+        h.click(page.locator("button[aria-label='Close focus view']"), after=0.5)
 
     def fire(self) -> None:
         page, h = self.page, self.h
         self.nav("Live feeds")
-        self.say("7 · Fire and smoke", "A third clip with fire watch on. Only feeds with fire watch can raise a fire alarm.")
-        self.stop_feed(3)
-        self.stop_feed(4)
-        self.add_feed(5, CLIPS["fire"], "yard", reid=False, loop=True, extras=("Fire & smoke watch",))
+        self.say("8 · Fire and smoke", "Another clip with fire watch on. Only feeds with fire watch can raise a fire alarm.")
+        self.stop_feed(5)
+        self.add_feed(7, CLIPS["fire"], "yard", reid=False, loop=True, extras=("Fire & smoke watch",))
         self.park()
         self.scroll_to(page.locator(".ops-det-wall"), top=150)
-        h.hover(self.cam_module(5).locator(".ops-cammod-screen"), dwell=3.0)
+        h.hover(self.cam_module(7).locator(".ops-cammod-screen"), dwell=3.0)
         self.nav("Incidents")
         self.say("Alert with evidence", "The alarm is raised after several confirming frames; a snapshot and clip are stored encrypted.")
         row = page.locator(".ops-alert[role='listitem']").first
@@ -532,11 +598,14 @@ class Demo:
         self.tab("Evidence")
         self.park(1000, 560)
         h.pause(2.5)
+        h.scroll(700)                           # export panel: CSV / JSON of events, visits, alerts, identities
+        h.pause(2.2)
+        h.scroll(-700)
 
     def audit_and_close(self) -> None:
         page, h = self.page, self.h
         self.nav("System")
-        self.say("8 · Security", "Every sign-in and change is chained with HMAC-SHA256; Verify re-checks the whole chain.")
+        self.say("9 · Security", "Every sign-in and change is chained with HMAC-SHA256; Verify re-checks the whole chain.")
         self.park(900, 560)
         h.pause(1.2)
         self.tab("Activity log")
@@ -547,6 +616,9 @@ class Demo:
         h.pause(1.2)
         h.scroll(520)
         h.pause(1.4)
+        self.tab("Account")
+        self.park(1000, 520)
+        h.pause(2.0)
         self.nav("Overview")
         self.say("The same overview, now measured", "Occupancy, visitors, queue wait and incidents - all from this session.")
         self.park(1500, 520)
@@ -555,6 +627,10 @@ class Demo:
         h.pause(3.0)
         h.scroll(-620)
         h.pause(1.0)
+        h.click(page.locator(".theme-toggle button", has_text="Dark"), after=0.6)   # the same console in the dark theme
+        self.park(1500, 520)
+        h.pause(2.6)
+        h.click(page.locator(".theme-toggle button", has_text="Light"), after=0.6)
         self.say("OmniTrack AI", "End of demo")
         h.pause(1.6)
 
@@ -566,7 +642,9 @@ class Demo:
         self.scene("store feeds", self.store_feeds)
         self.scene("zones", self.zones)
         self.scene("focus and floor", self.focus_and_floor)
+        self.scene("products", self.products)
         self.scene("fire", self.fire)
+        self.scene("shoppers", self.shoppers)
         self.scene("audit and close", self.audit_and_close)
 
 

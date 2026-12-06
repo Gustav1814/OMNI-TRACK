@@ -1378,3 +1378,8 @@ a.ops-readout:hover { border-color: var(--accent-line); }
 
 /* Readout showing a word, not a number (e.g. "Installed") */
 .ops-readout-value.ops-readout-value--text { font-size: var(--text-md); font-weight: var(--weight-semibold); letter-spacing: 0; }
+
+/* Focus view: a portrait stream must fit inside the stage instead of growing it (it was cropped top and bottom). */
+.ops-focus-body { grid-template-rows: minmax(0, 1fr); }
+.ops-focus-stage { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); overflow: hidden; }
+.ops-focus-stream { min-width: 0; min-height: 0; }

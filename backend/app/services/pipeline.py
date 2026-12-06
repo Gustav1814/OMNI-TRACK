@@ -589,6 +589,11 @@ class _Cam:
         return round((len(p) - 1) / (p[-1] - p[0]), 2)
 
 
+# BGR colours for product boxes (bright, distinct on shelf footage).
+PRODUCT_PALETTE = ((56, 56, 255), (31, 112, 255), (29, 178, 255), (49, 210, 207), (10, 249, 72), (23, 204, 146),
+                   (134, 219, 61), (187, 212, 0), (255, 194, 0), (255, 115, 100), (255, 56, 132), (187, 0, 255))
+
+
 def _gid_color(key: Any) -> Tuple[int, int, int]:
     h = (hash(str(key)) * 2654435761) & 0xFFFFFFFF
     return (64 + (h & 0x7F), 64 + ((h >> 8) & 0x7F), 64 + ((h >> 16) & 0x7F))
@@ -2053,7 +2058,7 @@ class ProcessingPipeline:
             "tracks": [(tuple(tr.xyxy), tr.track_id, gids.get(tr.track_id)) for tr in confirmed],
             "fire": [(b["xyxy"], b["class_name"], b["confidence"]) for b in cs.fire_boxes] if ts - cs.fire_ts <= OVERLAY_TTL_S else [],
             "fire_active": cs.fire_active,
-            "products": [b["xyxy"] for b in cs.product_boxes] if ts - cs.product_ts <= max(OVERLAY_TTL_S, settings.PRODUCT_INTERVAL_S * 1.5) else [],
+            "products": [(b["xyxy"], b.get("class_name", "product"), b.get("confidence")) for b in cs.product_boxes] if ts - cs.product_ts <= max(OVERLAY_TTL_S, settings.PRODUCT_INTERVAL_S * 1.5) else [],
             "zones": cs.zones,
             "fps": cs.processed_fps(),
             "ts": ts,
@@ -2074,9 +2079,17 @@ class ProcessingPipeline:
             cv2.polylines(img, [pts], z.get("zone_type") != "entry_line", col, th, cv2.LINE_AA)
             cv2.putText(img, str(z.get("name", "")), tuple(int(v) for v in pts[0]), cv2.FONT_HERSHEY_SIMPLEX,
                         fs * 0.8, col, th, cv2.LINE_AA)
-        for xyxy in ov.get("products") or []:
+        # Products: one colour per box (left to right, top to bottom) with the class and confidence, as detectors draw them.
+        prods = sorted(ov.get("products") or [], key=lambda b: (round(b[0][1] / max(h, 1), 1), b[0][0]))
+        for k, (xyxy, cls, conf) in enumerate(prods):
             x1, y1, x2, y2 = (int(v) for v in xyxy)
-            cv2.rectangle(img, (x1, y1), (x2, y2), (200, 200, 200), 1)
+            col = PRODUCT_PALETTE[k % len(PRODUCT_PALETTE)]
+            cv2.rectangle(img, (x1, y1), (x2, y2), col, th + 1, cv2.LINE_AA)
+            label = f"{cls} {conf:.2f}" if conf is not None else str(cls)
+            (tw, tht), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, fs * 0.7, th)
+            ty = max(tht + 4, y1)
+            cv2.rectangle(img, (x1, ty - tht - 6), (x1 + tw + 6, ty), col, -1)
+            cv2.putText(img, label, (x1 + 3, ty - 4), cv2.FONT_HERSHEY_SIMPLEX, fs * 0.7, (255, 255, 255), th, cv2.LINE_AA)
         for (x1, y1, x2, y2), tid, gid in ov.get("tracks") or []:
             col = _gid_color(gid or f"t{tid}")
             p1, p2 = (int(x1), int(y1)), (int(x2), int(y2))

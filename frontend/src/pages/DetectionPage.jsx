@@ -8,6 +8,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useMjpegImgRef } from '../lib/mjpeg';
 import { createPortal } from 'react-dom';
 import {
     Plus, Upload, Circle, Square, RefreshCw, Focus, X, Flame, Cctv, Maximize2, Minimize2,
@@ -650,6 +651,7 @@ function FocusView({ cameraId, cameraName, zoneLabel, stats, live, isActive, onC
     const [streamKey, setStreamKey] = useState(() => Date.now());
     const [streamFailed, setStreamFailed] = useState(false);
     const dialogRef = useRef(null);
+    const streamImgRef = useMjpegImgRef();   // frees the stream's connection when the view closes
 
     useEffect(() => {
         const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
@@ -727,7 +729,7 @@ function FocusView({ cameraId, cameraName, zoneLabel, stats, live, isActive, onC
                                 </button>
                             </div>
                         ) : (
-                            <img src={streamUrl} alt={`Camera ${cameraId} live`} className="ops-focus-stream" onError={() => setStreamFailed(true)} />
+                            <img ref={streamImgRef} src={streamUrl} alt={`Camera ${cameraId} live`} className="ops-focus-stream" onError={() => setStreamFailed(true)} />
                         )}
                         {live_ ? (
                             <span className="ops-screen-osd">

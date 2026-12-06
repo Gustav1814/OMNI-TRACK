@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useMjpegImgRef } from '../lib/mjpeg';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
     Activity, ArrowUpRight, Cctv, Cpu, Database, ExternalLink, Fingerprint, KeyRound, Layers, Plug, Radio, Ruler, Server, Shapes,
@@ -55,6 +56,7 @@ function CameraFrame({ camera, streaming }) {
     }, [camera.id, live]);
 
     useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); }, []);
+    const liveImgRef = useMjpegImgRef();   // frees the stream's connection when the card leaves the page
 
     const name = camera.name || `Camera ${camera.id}`;
     const res = camera.resolution_w && camera.resolution_h ? `${camera.resolution_w}×${camera.resolution_h}` : null;
@@ -68,7 +70,7 @@ function CameraFrame({ camera, streaming }) {
             </figcaption>
             <div className="adm-frame vf vf--on-media">
                 {live ? (
-                    <img src={liveStreamUrl(camera.id)} alt={`Live view of ${name}`} onError={() => setLiveFailed(true)} />
+                    <img ref={liveImgRef} src={liveStreamUrl(camera.id)} alt={`Live view of ${name}`} onError={() => setLiveFailed(true)} />
                 ) : snap.url ? (
                     <img src={snap.url} alt={`Last frame from ${name}`} />
                 ) : (
